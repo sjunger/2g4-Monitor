@@ -55,6 +55,8 @@ def test_speichern_und_wieder_laden(tmp_path):
     {"sweep": {"freq_min_mhz": 2500, "freq_max_mhz": 2400}},
     {"source": {"type": "tx"}},
     {"sweep": {"antenna_enable": True}},  # Bias-Tee gibt es nicht
+    {"web": {"host": "192.168.0.300"}},
+    {"web": {"host": "mein rechner"}},
     {"gibtsnicht": {"a": 1}},
 ])
 def test_ungueltige_werte(changes):
@@ -74,3 +76,10 @@ def test_ungueltige_datei_meldet_fehler(tmp_path):
 def test_toml_schreiber_ist_lesbar():
     text = c.dumps_toml({"a": 1, "s": {"x": "ä\"\\", "l": [1.5, 2], "b": False}})
     assert tomllib.loads(text) == {"a": 1, "s": {"x": "ä\"\\", "l": [1.5, 2], "b": False}}
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "0.0.0.0", "::", "::1", "localhost", "raspberrypi.local", "192.168.0.5"])
+def test_gueltige_hosts(host):
+    cfg = c.load(None)
+    cfg.update({"web": {"host": host}})
+    assert cfg["web"]["host"] == host

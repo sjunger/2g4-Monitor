@@ -123,7 +123,8 @@ class StorageService:
 
     async def cleanup(self) -> dict:
         assert self.db is not None
-        return await asyncio.to_thread(self.db.cleanup, float(self.cfg["storage"]["retention_days"]))
+        st = self.cfg["storage"]
+        return await asyncio.to_thread(self.db.cleanup, float(st["retention_days"]), None, int(st["max_events"]))
 
     # --- Eingänge ------------------------------------------------------------------------
 
@@ -244,10 +245,10 @@ class StorageService:
         seen = {r.minute for r in rows}
         rows += [r for r in extra if r.minute not in seen and start // 60 <= r.minute < end // 60 + 1]
         rows.sort(key=lambda r: r.minute)
-        events = await asyncio.to_thread(self.db.events_overlapping, start, end)
+        events_total, events = await asyncio.to_thread(self.db.events_overlapping, start, end)
         result = {"range": range_name, "start": start, "end": end, "bucket_s": bucket,
                   "rows": int(span // bucket), "kind": kind, "axis": None, "data": "", "skipped_minutes": 0,
-                  "minutes": 0, "events": [e.to_dict() for e in events]}
+                  "minutes": 0, "events": [e.to_dict() for e in events], "events_total": events_total}
         if not rows:
             return result
         axis = rows[-1].axis  # neuestes Raster; abweichende Minuten werden übersprungen

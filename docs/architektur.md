@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: Version 0.5.0. Abschnitte, die erst später umgesetzt werden, sind markiert.
+Stand: Version 1.0.0.
 
 ## Überblick
 
@@ -122,7 +122,8 @@ bekommt zusätzlich alle Ereignis‑Änderungen.
   Beim Öffnen werden fehlende Migrationen in einer Transaktion angewendet. Eine Datenbank
   aus einer *neueren* Version wird abgelehnt, statt sie zu beschädigen.
 
-Tabellen: `events` (eine Zeile je Ereignis, Schnappschuss als float16‑Blöcke) und
+Tabellen: `events` (eine Zeile je Ereignis, Schnappschuss als uint8‑Blöcke wie die
+Historie; Einträge aus 0.4/0.5 im float16‑Format werden an der Länge erkannt) und
 `history` (eine Zeile je Minute: Raster, Anzahl Sweeps, Maximum und Mittelwert als
 uint8‑Blöcke mit q = (dB + 127,5)·2, 0 = keine Daten).
 
@@ -268,6 +269,27 @@ Kanal kräftiger und hinterlegt ihn im Spektrum.
   30 s, und systemd würde das Programm nach `TimeoutStopSec=20` hart beenden.
 - Konfigurationsversion 2 ersetzt Klartext‑Passwort und ‑Token aus Version 1 beim Laden
   durch Hashes und speichert die Datei sofort neu.
+
+## Robustheit im Dauerbetrieb
+
+- **Zeitsprünge** (Raspberry Pi ohne Echtzeituhr, NTP‑Abgleich nach dem Booten): Die
+  Lernphase zählt gesammelte Daten, nicht die Uhrzeit. Bei einem Rücksprung beginnen
+  Wasserfallzeile, Grundlinien‑Schlitz und Auswertetakt neu, laufende Spuren werden
+  beendet. Zusätzlich startet der Dienst erst nach `time-sync.target`.
+- **Fehler in der Verarbeitung:** Fehler in einem `sweep_handler` werden protokolliert
+  und übersprungen. Fehler außerhalb davon starten den Datenstrom nach 5 s neu, statt
+  die Überwachung anzuhalten.
+- **Hardware:** Fehlendes Gerät, Prozessabbruch, USB‑Fehler und ausbleibende Daten
+  (Watchdog der Quelle) führen zur Neuverbindung mit Backoff (1 s bis 30 s).
+- **Begrenzte Ressourcen:** Ereignisse im Arbeitsspeicher (1000), Wasserfall (600 Zeilen),
+  Client‑Warteschlangen (älteste Nachricht wird verworfen), Anmelde‑Fehlversuche je Adresse,
+  gespeicherte Ereignisse (`storage.max_events`), Verlauf überträgt höchstens 2000
+  Ereignisrahmen.
+- **Leistung:** Parser und Sweep‑Zusammensetzung brauchen ~56 µs je Sweep (1600 Zeilen/s
+  bei 80 Sweeps/s). Prüfungen je Zeile laufen mit einfacher Python‑Buchführung statt
+  NumPy‑Einzelaufrufen.
+- **Dauerlauf:** 12 simulierte Stunden (432.000 Sweeps) durch Engine, Überwachung und
+  Speicherung ohne Speicherwachstum (`tools/dauerlauf.py`).
 
 ## Sicherheit
 

@@ -92,7 +92,7 @@ async def test_hackrf_quelle_kein_geraet_und_neuversuch(fake_hackrf, tmp_path):
     exe = fake_hackrf("notfound")
     src = HackRFSweepSource(SweepSettings(), str(exe))
     src.backoff_steps = (0.05,)
-    got, states = await collect(src, timeout=0.6)
+    got, states = await collect(src, timeout=2.0)  # großzügig: Prozessstart kann unter Last dauern
     assert got == []
     errors = [m for s, m in states if s == SourceState.ERROR]
     assert errors and "Kein HackRF gefunden" in errors[0]

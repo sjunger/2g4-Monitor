@@ -138,6 +138,11 @@ class ThresholdDetector(Detector):
             self._sum = np.zeros(len(lv), dtype=np.float64)
             self._n = 0
             self.tracks = []
+        updates: list[EventUpdate] = []
+        if self._tick_start is not None and sweep.timestamp < self._tick_start - 1.0:
+            # Zeitsprung zurück: laufende Spuren beenden, sonst würden sie nie ablaufen
+            updates = self.reset()
+            self._sum = np.zeros(len(lv), dtype=np.float64)
         if self._tick_start is None:
             self._tick_start = sweep.timestamp
         self._sum += lv
@@ -159,7 +164,7 @@ class ThresholdDetector(Detector):
             t.peak_excess = max(t.peak_excess, float(seg.max()))
 
         if sweep.timestamp - self._tick_start < self._p("detect_interval_s"):
-            return []
+            return updates
         self._recent.append(self._sum / max(1, self._n))
         k = max(1, int(round(self._p("smoothing_s") / self._p("detect_interval_s"))))
         while len(self._recent) > k:
@@ -168,7 +173,7 @@ class ThresholdDetector(Detector):
         self._sum[:] = 0
         self._n = 0
         self._tick_start = sweep.timestamp
-        return self._evaluate(sweep.timestamp, mean, lv, ctx)
+        return updates + self._evaluate(sweep.timestamp, mean, lv, ctx)
 
     # --- Auswertung je Takt -----------------------------------------------------------
 

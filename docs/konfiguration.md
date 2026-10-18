@@ -1,0 +1,131 @@
+# Konfiguration
+
+Alle Einstellungen stehen in einer TOML‑Datei. Standard ist `stoersucher.toml` im
+Arbeitsverzeichnis, ein anderer Pfad wird mit `--config` angegeben. Der Dienst auf dem
+Raspberry Pi verwendet `/etc/stoersucher/stoersucher.toml`.
+
+- Fehlt die Datei, wird sie beim ersten Start mit Standardwerten angelegt.
+- Fehlende Werte werden mit Standardwerten ergänzt, unbekannte ignoriert. Beides steht
+  im Protokoll.
+- `config_version` kennzeichnet das Format (aktuell **2**). Ältere Dateien werden beim
+  Laden migriert und neu gespeichert. Von 1 auf 2 werden Klartext‑Passwort und ‑Token
+  durch Hashes ersetzt.
+- Die meisten Werte lassen sich in der Oberfläche unter *Einstellungen* ändern. Sie werden
+  sofort in die Datei geschrieben.
+- Kommandozeilenoptionen wie `--source` oder `--host` gelten nur für den jeweiligen Lauf.
+  Solange sie aktiv sind, speichert die Oberfläche nichts dauerhaft.
+- Ohne Oberfläche ändern: `python -m stoersucher.configtool <datei> abschnitt.schlüssel=wert …`
+
+Eine Vorlage mit allen Werten: [`stoersucher.example.toml`](../stoersucher.example.toml).
+
+## `[source]` – Datenquelle
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `type` | `"simulator"` | `"hackrf"` (hackrf_sweep), `"simulator"` oder `"replay"` (Aufzeichnung) |
+| `hackrf_sweep_path` | `"hackrf_sweep"` | Programm `hackrf_sweep`, ggf. mit vollem Pfad |
+| `serial` | `""` | Seriennummer des HackRF, wenn mehrere angeschlossen sind |
+| `replay_file` | `""` | Aufzeichnung für `replay` (Format von hackrf_sweep, auch `.gz`) |
+| `replay_speed` | `1.0` | Abspieltempo: 1 = Echtzeit, 2 = doppelt, 0 = ohne Pause |
+| `replay_loop` | `true` | Aufzeichnung in Schleife abspielen |
+
+## `[sweep]` – Empfangsparameter
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `freq_min_mhz` / `freq_max_mhz` | `2400` / `2500` | Frequenzbereich (ganze MHz) |
+| `bin_width_hz` | `250000` | gewünschte Auflösung; hackrf_sweep rundet (250 kHz → 238,095 kHz) |
+| `lna_gain_db` | `16` | LNA‑Verstärkung 0–40 dB in 8‑dB‑Schritten |
+| `vga_gain_db` | `20` | VGA‑Verstärkung 0–62 dB in 2‑dB‑Schritten |
+| `amp_enable` | `false` | Vorverstärker (+11 dB). Max. Eingangsleistung ca. −5 dBm! |
+| `watchdog_s` | `5.0` | ohne Daten so lange gilt hackrf_sweep als hängend und wird neu gestartet |
+
+Die Antennenspeisung (Bias‑Tee) hat bewusst **keinen** Schlüssel, sie ist immer aus.
+Eine Änderung der Verstärkung startet bei aktiver Überwachung eine neue Lernphase.
+
+## `[simulator]` – Simulator (ohne Hardware)
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `sweeps_per_second` | `20.0` | Sweep‑Rate |
+| `noise_floor_db` | `-75.0` | Rauschteppich |
+| `wifi_channels` | `[1, 6, 11]` | aktive WLAN‑Kanäle |
+| `bluetooth` | `true` | Bluetooth‑Sprünge und BLE‑Advertising |
+| `interferer` | `""` | Störer: `""`, `"microwave"`, `"carrier"`, `"wideband"` |
+| `carrier_freq_mhz` | `2437.5` | Frequenz des Dauerträgers |
+| `interferer_on_s` / `interferer_off_s` | `0` / `0` | Störer zeitweise an/aus (beide 0 = dauerhaft) |
+| `seed` | `0` | Zufallsstartwert (0 = jedes Mal anders) |
+
+## `[display]` – Anzeige
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `calibration_offset_db` | `0.0` | wird zu allen angezeigten Pegeln addiert; ≠ 0 → „geschätzt kalibriert“ |
+| `averaging_sweeps` | `20` | gleitender Mittelwert über ca. N Sweeps |
+| `max_fps` | `10` | Spektren je Sekunde an die Oberfläche |
+| `waterfall_minutes` | `5` | Zeitraum des Wasserfalls (immer 600 Zeilen) |
+| `waterfall_colormap` | `"turbo"` | `"turbo"`, `"viridis"`, `"inferno"`, `"grau"` |
+
+Persönliche Ansichtseinstellungen (Reiter, Kurven, Raster, Zoom, Pegelbereich, Farbschema,
+Filter) speichert der Browser im Cookie, sofern du eingewilligt hast. Sie stehen nicht
+in dieser Datei.
+
+## `[monitor]` – Überwachung und Ereigniserkennung
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `enabled` | `true` | Dauerüberwachung ein/aus |
+| `learning_minutes` | `10.0` | Lernphase der Grundlinie |
+| `window_minutes` | `60.0` | Zeitfenster der Grundlinie |
+| `percentile` | `50.0` | Perzentil der Grundlinie (50 = Median; kleiner = robuster gegen häufige Störer) |
+| `threshold_db` | `10.0` | Schwelle X: Pegel über Grundlinie |
+| `min_duration_s` | `2.0` | Mindestdauer T eines Ereignisses |
+| `hysteresis_db` | `3.0` | laufende Ereignisse enden erst unter X − Hysterese |
+| `gap_tolerance_s` | `3.0` | so lange darf ein Ereignis aussetzen, ohne zu enden |
+| `merge_gap_bins` | `2` | auffällige Bins mit höchstens so großen Lücken zusammenfassen |
+| `detect_interval_s` | `0.5` | Auswertetakt |
+| `smoothing_s` | `2.0` | Glättungsfenster (gleitender Mittelwert vor dem Schwellwertvergleich) |
+| `detectors` | `["schwelle"]` | aktive Detektoren (Plugins) |
+| `classifiers` | `[]` | aktive Klassifizierer (Plugins, Stufe 3) |
+| `exclusions` | `[]` | Ausschlussbereiche, siehe unten |
+
+Ausschlussbereiche, z. B. für das eigene WLAN auf Kanal 6:
+
+```toml
+exclusions = [{ f_low_mhz = 2427.0, f_high_mhz = 2447.0, label = "Eigenes WLAN" }]
+```
+
+## `[web]` – Weboberfläche und Zugang
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `host` | `"127.0.0.1"` | `"127.0.0.1"` = nur dieser Rechner, `"0.0.0.0"` = Heimnetz |
+| `port` | `8240` | Port der Oberfläche |
+| `password_hash` | `""` | PBKDF2‑Hash des Passworts. **Nicht von Hand eintragen**, sondern `python -m stoersucher passwort` oder die Oberfläche verwenden |
+| `api_token_hash` | `""` | SHA‑256‑Hash des API‑Tokens (`python -m stoersucher token`) |
+
+`host` und `port` wirken erst nach einem Neustart.
+
+## `[storage]` – Speicherung
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `data_dir` | `"data"` | Datenbank `stoersucher.db`, Grundlinie `baseline.npz`, Schlüssel `secret.key` |
+| `retention_days` | `30` | Aufbewahrung von Ereignissen und Historie |
+| `max_events` | `100000` | Obergrenze gespeicherter Ereignisse (älteste werden gelöscht) |
+| `history_flush_s` | `300` | Historie gebündelt alle N Sekunden schreiben |
+| `raw_buffer_minutes` | `0.0` | Rohdaten‑Ringpuffer im Arbeitsspeicher (0 = aus, max. 60) |
+| `raw_buffer_sps` | `10.0` | Ausdünnung des Rohdaten‑Puffers (Sweeps je Sekunde) |
+
+`data_dir` wirkt erst nach einem Neustart.
+
+## `[logging]` – Protokoll
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `level` | `"INFO"` | `DEBUG`, `INFO`, `WARNING`, `ERROR` |
+| `dir` | `"logs"` | Verzeichnis für `stoersucher.log`; leer = nur Konsole bzw. Journal |
+| `max_bytes` / `backup_count` | `5000000` / `5` | Rotation: Dateigröße und Anzahl alter Dateien |
+| `format` | `"text"` | `"text"` (`key=value`) oder `"json"` (eine JSON‑Zeile je Eintrag) |
+
+Zeitstempel im Protokoll sind immer UTC.

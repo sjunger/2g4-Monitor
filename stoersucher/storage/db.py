@@ -4,7 +4,8 @@
   werden beim Öffnen der Reihe nach angewendet, bestehende Daten bleiben erhalten.
 - **WAL-Modus** und ``synchronous=NORMAL`` (schonend für SD-Karten, robust bei Absturz).
 - **Ereignisse:** eine Zeile je Ereignis; beim Beginn eingefügt, beim Ende aktualisiert.
-  Spektrum-Schnappschuss und Grundlinie als float16-Binärblock.
+  Spektrum-Schnappschuss und Grundlinie als uint8-Binärblock in 0,5-dB-Schritten (wie die
+  Historie; ältere Einträge im float16-Format werden anhand der Länge erkannt).
 - **Historie:** eine Zeile je Minute mit Maximum und Mittelwert je Bin als uint8-Block
   (0,5-dB-Schritte, 0 = keine Daten). 420 Bins → rund 0,9 kB je Minute, 30 Tage ≈ 40 MB.
 
@@ -73,6 +74,14 @@ def dequantize(q: np.ndarray) -> np.ndarray:
     out = q.astype(np.float32) / 2 - Q_OFFSET
     out[q == 0] = np.nan
     return out
+
+
+def _decode_snapshot(blob: bytes, n: int) -> np.ndarray:
+    """Schnappschuss lesen: uint8 (ab 1.0.0) oder float16 (0.4/0.5), erkannt an der Länge."""
+    if len(blob) == 2 * n:
+        return np.frombuffer(blob, dtype=np.float16).astype(np.float32)
+    out = dequantize(np.frombuffer(blob, dtype=np.uint8))
+    return np.nan_to_num(out, nan=-Q_OFFSET)
 
 
 @dataclass
@@ -155,9 +164,8 @@ class Database:
             "lna_gain_db": int(e.gain[0]), "vga_gain_db": int(e.gain[1]), "amp_enable": int(bool(e.gain[2])),
             "guesses": json.dumps([g.to_dict() for g in e.guesses]),
             "snap_axis": snap_axis,
-            "snap_levels": e.snapshot_levels.astype(np.float16).tobytes() if e.snapshot_levels is not None else None,
-            "snap_baseline": (e.snapshot_baseline.astype(np.float16).tobytes()
-                              if e.snapshot_baseline is not None else None),
+            "snap_levels": quantize(e.snapshot_levels) if e.snapshot_levels is not None else None,
+            "snap_baseline": quantize(e.snapshot_baseline) if e.snapshot_baseline is not None else None,
         }
 
     def save_event(self, e: Event) -> None:
@@ -190,9 +198,9 @@ class Database:
         if snapshot and r["snap_axis"]:
             a = json.loads(r["snap_axis"])
             e.snapshot_axis = FrequencyAxis(a["start_hz"], a["bin_width_hz"], a["num_bins"])
-            e.snapshot_levels = np.frombuffer(r["snap_levels"], dtype=np.float16).astype(np.float32)
+            e.snapshot_levels = _decode_snapshot(r["snap_levels"], e.snapshot_axis.num_bins)
             if r["snap_baseline"]:
-                e.snapshot_baseline = np.frombuffer(r["snap_baseline"], dtype=np.float16).astype(np.float32)
+                e.snapshot_baseline = _decode_snapshot(r["snap_baseline"], e.snapshot_axis.num_bins)
         return e
 
     def get_event(self, event_id: int) -> Event | None:
@@ -242,14 +250,19 @@ class Database:
         with self._lock:
             return [r[0] for r in self.conn.execute(f"SELECT start FROM events{where}", args)]
 
-    def events_overlapping(self, t_from: float, t_to: float) -> list[Event]:
+    def events_overlapping(self, t_from: float, t_to: float, limit: int = 2000) -> tuple[int, list[Event]]:
+        """Ereignisse im Zeitraum; bei sehr vielen nur die längsten ``limit`` (plus Gesamtzahl)."""
         with self._lock:
+            total = int(self.conn.execute(
+                "SELECT COUNT(*) FROM events WHERE start <= ? AND COALESCE(end_ts, last_seen, start) >= ?",
+                (t_to, t_from)).fetchone()[0])
             rows = self.conn.execute(
                 "SELECT id, detector, start, end_ts, last_seen, f_low_hz, f_high_hz, peak_db, peak_excess_db, peak_ts, "
                 "mean_excess_db, duty_cycle, threshold_db, lna_gain_db, vga_gain_db, amp_enable, guesses, "
                 "NULL AS snap_axis, NULL AS snap_levels, NULL AS snap_baseline FROM events "
-                "WHERE start <= ? AND COALESCE(end_ts, last_seen, start) >= ? ORDER BY start", (t_to, t_from)).fetchall()
-        return [self._row_to_event(r, snapshot=False) for r in rows]
+                "WHERE start <= ? AND COALESCE(end_ts, last_seen, start) >= ? "
+                "ORDER BY (COALESCE(end_ts, last_seen, start) - start) DESC LIMIT ?", (t_to, t_from, limit)).fetchall()
+        return total, sorted((self._row_to_event(r, snapshot=False) for r in rows), key=lambda e: e.start)
 
     # --- Historie -------------------------------------------------------------------------
 
@@ -278,10 +291,15 @@ class Database:
 
     # --- Aufbewahrung und Statistik ---------------------------------------------------------
 
-    def cleanup(self, retention_days: float, now: float | None = None) -> dict:
+    def cleanup(self, retention_days: float, now: float | None = None, max_events: int = 0) -> dict:
         cutoff = (now or time.time()) - retention_days * 86400
         with self._lock:
             ev = self.conn.execute("DELETE FROM events WHERE start < ? AND end_ts IS NOT NULL", (cutoff,)).rowcount
+            if max_events > 0:
+                # Obergrenze: älteste abgeschlossene Ereignisse über der Grenze löschen
+                ev += self.conn.execute(
+                    "DELETE FROM events WHERE end_ts IS NOT NULL AND id IN (SELECT id FROM events ORDER BY start DESC "
+                    "LIMIT -1 OFFSET ?)", (int(max_events),)).rowcount
             hi = self.conn.execute("DELETE FROM history WHERE minute < ?", (int(cutoff // 60),)).rowcount
             if ev or hi:
                 self.conn.execute("PRAGMA incremental_vacuum")

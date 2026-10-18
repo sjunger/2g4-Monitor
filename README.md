@@ -3,23 +3,41 @@
 Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑ISM‑Band**
 (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als Empfänger.
 
-> **Stand: Version 0.5.0** – Datenquellen (HackRF, Simulator, Aufzeichnung),
-> Weboberfläche mit Live-Spektrum und Wasserfall, Grundlinie mit Lernphase,
-> Ereigniserkennung, dauerhafte Speicherung (SQLite), Verlauf, Tageszeit-Histogramm,
-> CSV-Export, Zugriff im Heimnetz mit Zugangsschutz und Betrieb als systemd-Dienst.
-> Der Dienst ist vorbereitet, aber noch nicht auf einem Raspberry Pi getestet
-> (siehe [CHANGELOG](CHANGELOG.md)).
+> **Version 1.0.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
+> Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
+> noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
 
 **Nur Empfang.** Die Software enthält keinerlei Sendefunktion. Die Antennenspeisung
 (Bias‑Tee) ist immer ausgeschaltet. Pegel sind **relative Werte in dB**, keine
 kalibrierten dBm.
 
-## Funktionsumfang (geplant bis 1.0.0)
+## Funktionsumfang
 
-- Unbeaufsichtigte Überwachung des Bands über Tage, Ereignisse mit Zeitstempel
-- Live‑Spektrum, Max‑Hold, Mittelwert, Wasserfall, Kanalraster (WLAN, Bluetooth, Zigbee, QO‑100)
-- Grundlinie mit Lernphase, Ereigniserkennung, Verlauf und Tageszeit‑Histogramm
-- Weboberfläche für Desktop und Smartphone, Betrieb als Dienst auf dem Raspberry Pi
+**Live‑Ansicht (Stufe 1)**
+- Spektrum mit aktueller Kurve, gleitendem Mittelwert und Max‑Hold, Wasserfall der
+  letzten Minuten
+- einblendbare Kanalraster: WLAN 1–13, Bluetooth (BLE‑Advertising hervorgehoben),
+  Zigbee 11–26, QO‑100‑Uplink
+- Marker, Cursor mit Kanalzuordnung, Zoom (Maus, Mausrad, zwei Finger), Standbild
+
+**Dauerüberwachung (Stufe 2)**
+- Grundlinie je Frequenz mit Lernphase, wird gespeichert und nach Neustart weiterverwendet
+- Ereignisse: X dB über Grundlinie für mindestens T Sekunden, mit Hysterese,
+  Lückentoleranz, Frequenzbereich, Spitzenpegel, Tastverhältnis und Spektrum‑Schnappschuss
+- Ausschlussbereiche für bekannte Signale (eigenes WLAN)
+- SQLite‑Datenbank mit Aufbewahrungsdauer, verdichtete Spektrumhistorie je Minute
+- Ereignisliste mit Filter und CSV‑Export, Verlauf als Heatmap (Stunde/Tag/Woche),
+  Tageszeit‑Histogramm (auch nach Wochentag)
+
+**Betrieb**
+- Weboberfläche für Desktop und Smartphone, hell/dunkel, ohne externe Ressourcen
+- Zugriff im Heimnetz mit Passwort und API‑Token
+- systemd‑Dienst mit automatischem Neustart und Watchdog (Raspberry Pi)
+- Simulator und Abspielen von Aufzeichnungen, damit Entwicklung und Tests ohne Hardware
+  möglich sind
+- erweiterbar: Datenquellen, Detektoren, Klassifizierer und Kanalraster als Plugins
+  ([Architektur](docs/architektur.md))
 
 ## Voraussetzungen
 
@@ -203,6 +221,8 @@ Pegelbereich und Farbschema für 7 Tage. Ohne Einwilligung wird nichts gespeiche
 
 ## Konfiguration
 
+Alle Schlüssel mit Bedeutung: **[docs/konfiguration.md](docs/konfiguration.md)**.
+
 Beim ersten Start wird `stoersucher.toml` im aktuellen Verzeichnis mit Standardwerten
 angelegt (anderer Pfad: `--config`). Die Bedeutung der Werte ist in `stoersucher/config.py` kommentiert. Eine Vorlage mit allen Werten liegt in
 [`stoersucher.example.toml`](stoersucher.example.toml). Fehlende Werte werden beim Laden
@@ -324,6 +344,11 @@ Ohne `--netzwerk` ist die Oberfläche nur lokal auf dem Pi erreichbar. Mit `--dr
 zeigt das Skript nur an, was es tun würde. Ein erneuter Aufruf (nach `git pull`)
 aktualisiert Programm und Dienst, Konfiguration und Daten bleiben erhalten.
 
+Das Skript aktiviert außerdem `systemd-time-wait-sync`. Der Pi hat keine Echtzeituhr,
+deshalb startet der Dienst erst nach dem Zeitabgleich mit dem Internet, damit Zeitstempel
+stimmen. Ohne Internetzugang wartet systemd höchstens bis zur Zeitüberschreitung und
+startet dann trotzdem. Die Software selbst verträgt Zeitsprünge.
+
 Anschließend ein Passwort setzen und den Dienst neu starten:
 
 ```bash
@@ -381,6 +406,10 @@ sudo systemctl daemon-reload
 ```
 
 ```bash
+sudo systemctl enable systemd-time-wait-sync
+```
+
+```bash
 sudo systemctl enable --now stoersucher
 ```
 
@@ -398,6 +427,18 @@ sudo systemctl enable --now stoersucher
 Ablage: Programm `/opt/stoersucher`, Konfiguration `/etc/stoersucher/stoersucher.toml`,
 Datenbank und Grundlinie `/var/lib/stoersucher`, Protokolle `/var/log/stoersucher`
 (zusätzlich im Journal).
+
+## Leistung und Ressourcen
+
+Gemessen auf einem Mac (Apple Silicon) mit HackRF One, 2400–2500 MHz, 420 Bins:
+
+| Größe | Wert |
+|---|---|
+| Sweep‑Rate | ca. 80 Sweeps/s |
+| CPU (Programm) | ca. 6 % eines Kerns (Raspberry Pi 4 geschätzt 25–35 %) |
+| CPU (`hackrf_sweep`) | ca. 2 % |
+| Arbeitsspeicher | ca. 50 MB, stabil im Dauerlauf |
+| Datenbank | ca. 1,3 MB je Tag Historie zuzüglich ~1 kB je Ereignis |
 
 ## Tests
 
@@ -427,7 +468,10 @@ Protokolle liegen in `logs/stoersucher.log` (rotierend).
 
 ## Weitere Dokumentation
 
+- [Konfiguration – alle Schlüssel](docs/konfiguration.md)
+- [Schnittstellen: REST‑API und WebSocket](docs/api.md)
 - [Architektur und Erweiterungspunkte](docs/architektur.md)
+- [Abnahme auf dem Raspberry Pi (Checkliste)](docs/abnahme-raspberry-pi.md)
 - [Änderungsprotokoll](CHANGELOG.md)
 
 ---

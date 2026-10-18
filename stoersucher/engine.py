@@ -73,7 +73,8 @@ class WaterfallBuffer:
 
     def add(self, sweep: Sweep) -> tuple[float, np.ndarray] | None:
         """Sweep aufnehmen; gibt eine fertige Zeile (Zeitstempel, Pegel) zurück oder ``None``."""
-        if self._acc is None:
+        if self._acc is None or (self._acc_start is not None and sweep.timestamp < self._acc_start):
+            # neue Zeile (auch nach einem Zeitsprung zurück, sonst würde sie nie fertig)
             self._acc = sweep.levels_db.copy()
             self._acc_start = sweep.timestamp
         else:
@@ -181,11 +182,19 @@ class Engine:
             self._source_task = None
 
     async def _run_source(self, source: SweepSource) -> None:
-        try:
-            async for sweep in source.stream():
-                self._on_sweep(sweep)
-        except Exception:
-            log.exception("Quelle unerwartet beendet")
+        # Unerwartete Fehler (z. B. in der Verarbeitung) dürfen die Überwachung nicht dauerhaft
+        # anhalten: protokollieren und den Datenstrom nach kurzer Pause neu aufnehmen.
+        while not source.stopped:
+            try:
+                async for sweep in source.stream():
+                    self._on_sweep(sweep)
+                return
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("Fehler in der Verarbeitung – Datenstrom wird in 5 s neu gestartet")
+                self.notice("Interner Fehler in der Verarbeitung – wird neu gestartet (siehe Protokoll).", "err")
+                await asyncio.sleep(5)
 
     # --- Verarbeitung -----------------------------------------------------------
 

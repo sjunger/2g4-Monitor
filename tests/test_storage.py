@@ -71,7 +71,7 @@ def test_ereignis_speichern_laden(tmp_path):
     assert got.gain == (16, 20, False)
     assert got.guesses[0].signal_type == "Mikrowelle"
     assert got.snapshot_axis == AXIS
-    assert np.allclose(got.snapshot_levels, e.snapshot_levels, atol=0.05)  # float16
+    assert np.allclose(got.snapshot_levels, e.snapshot_levels, atol=0.26)  # 0,5-dB-Schritte
     assert np.allclose(got.snapshot_baseline, -75)
     e.end = 1100.0
     db.save_event(e)                      # Aktualisierung statt Duplikat
@@ -273,3 +273,33 @@ async def test_dienst_aufbewahrung_beim_start(tmp_path):
     total, _ = await svc.query_events({}, "start", True, 10, 0)
     assert total == 1
     await svc.stop()
+
+
+def test_alter_float16_schnappschuss_bleibt_lesbar(tmp_path):
+    db = Database(tmp_path / "a.db")
+    db.save_event(make_event(1, 1000.0))
+    old = np.linspace(-80, -40, AXIS.num_bins).astype(np.float16).tobytes()   # Format bis 0.5.0
+    db.conn.execute("UPDATE events SET snap_levels = ? WHERE id = 1", (old,))
+    got = db.get_event(1)
+    assert np.allclose(got.snapshot_levels, np.linspace(-80, -40, AXIS.num_bins), atol=0.05)
+
+
+def test_obergrenze_ereignisse(tmp_path):
+    db = Database(tmp_path / "a.db")
+    for i in range(10):
+        db.save_event(make_event(i + 1, 1000.0 + i))
+    db.save_event(make_event(11, 999.0, active=True))      # laufende werden nie gelöscht
+    res = db.cleanup(3650, now=2000.0, max_events=4)
+    total, evs = db.query_events({}, "start", True, 100, 0)
+    assert res["events"] == 6 and total == 5                 # 4 neueste + das laufende
+    assert {e.id for e in evs} == {7, 8, 9, 10, 11}
+
+
+def test_verlauf_ereignisse_begrenzt(tmp_path):
+    db = Database(tmp_path / "a.db")
+    for i in range(30):
+        db.save_event(make_event(i + 1, 1000.0 + i * 10, dur=i + 1))
+    total, evs = db.events_overlapping(0, 5000, limit=5)
+    assert total == 30 and len(evs) == 5
+    assert {e.id for e in evs} == {26, 27, 28, 29, 30}       # die längsten
+    assert [e.start for e in evs] == sorted(e.start for e in evs)

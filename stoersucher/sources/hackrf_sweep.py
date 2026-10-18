@@ -67,6 +67,12 @@ class LineParser:
         return self._ts_val
 
     def parse(self, line: str) -> SweepLine | None:
+        # „nan“/„inf“ enthalten ein n – normale Zeilen bestehen nur aus Ziffern und Trennzeichen.
+        # (billiger als eine NumPy-Prüfung je Zeile; bei 80 Sweeps/s sind das 1600 Zeilen/s)
+        if "n" in line or "N" in line:
+            if line.strip():
+                self.bad_lines += 1
+            return None
         parts = line.strip().split(",")
         if len(parts) < 7:
             if line.strip():
@@ -83,7 +89,7 @@ class LineParser:
             self.bad_lines += 1
             return None
         expected = round((hz_high - hz_low) / bin_w) if bin_w > 0 else -1
-        if hz_high <= hz_low or bin_w <= 0 or len(levels) != expected or not np.all(np.isfinite(levels)):
+        if hz_high <= hz_low or bin_w <= 0 or len(levels) != expected:
             self.bad_lines += 1
             return None
         # Die ausgegebene Bin-Breite ist auf 2 Nachkommastellen gerundet (238095.24);
@@ -122,6 +128,8 @@ class SweepAssembler:
         self.axis: FrequencyAxis | None = None
         self._levels: np.ndarray | None = None
         self._filled: np.ndarray | None = None
+        self._blocks: set[int] = set()   # Startindizes der schon eingetragenen Zeilen
+        self._count = 0                  # Anzahl gefüllter Bins
         self._ts: float | None = None
         self._seq = 0
         self.dropped = 0
@@ -138,11 +146,13 @@ class SweepAssembler:
         assert self.axis is not None
         self._levels = np.full(self.axis.num_bins, np.nan, dtype=np.float32)
         self._filled = np.zeros(self.axis.num_bins, dtype=bool)
+        self._blocks = set()
+        self._count = 0
         self._ts = None
 
     def _emit(self) -> Sweep | None:
         assert self.axis is not None and self._filled is not None and self._levels is not None
-        coverage = self._filled.mean()
+        coverage = self._count / self.axis.num_bins
         sweep = None
         if coverage >= self.min_coverage and coverage > 0:
             levels = self._levels.copy()
@@ -169,7 +179,7 @@ class SweepAssembler:
             return None  # komplett außerhalb des Bereichs
 
         result = None
-        if self._filled.any() and (lo == 0 or self._filled[lo:hi].any()):
+        if self._count and (lo == 0 or lo in self._blocks or self._filled[lo:hi].any()):
             # Neuer Durchlauf hat begonnen (Startabschnitt bei f_min oder bereits gefüllter
             # Abschnitt) – der bisherige war unvollständig.
             result = self._emit()
@@ -178,8 +188,10 @@ class SweepAssembler:
             self._ts = line.timestamp
         self._levels[lo:hi] = line.levels_db[lo - start:hi - start]
         self._filled[lo:hi] = True
+        self._blocks.add(lo)
+        self._count += hi - lo
 
-        if self._filled.all():
+        if self._count >= self.axis.num_bins:
             return self._emit()
         return result
 
@@ -271,7 +283,7 @@ class HackRFSweepSource(SweepSource):
         stderr_task = asyncio.create_task(self._drain_stderr(proc, stderr_tail))
         assembler = SweepAssembler(self.settings.freq_min_mhz * 1e6, self.settings.freq_max_mhz * 1e6)
         assert proc.stdout is not None
-        buf = b""
+        buf = ""
         try:
             while True:
                 try:
@@ -280,10 +292,11 @@ class HackRFSweepSource(SweepSource):
                     raise SourceError(f"Keine Daten von hackrf_sweep seit {self.watchdog_s:.0f} s") from None
                 if not chunk:
                     break  # Prozess hat stdout geschlossen
-                buf += chunk
-                *lines, buf = buf.split(b"\n")
+                # Ausgabe ist reines ASCII: blockweise dekodieren statt je Zeile
+                buf += chunk.decode("ascii", "replace")
+                *lines, buf = buf.split("\n")
                 for raw in lines:
-                    parsed = self._parser.parse(raw.decode("ascii", "replace"))
+                    parsed = self._parser.parse(raw)
                     if parsed is None:
                         continue
                     sweep = assembler.add(parsed)

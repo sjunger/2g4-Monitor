@@ -145,6 +145,10 @@ class Auth:
         q.append(now)
         while q and q[0] < now - FAILURE_WINDOW_S:
             q.popleft()
+        # alte Einträge anderer Adressen gelegentlich aufräumen (Speicher begrenzt halten)
+        if len(self._failures) > 1000:
+            for k in [k for k, v in self._failures.items() if not v or v[-1] < now - FAILURE_WINDOW_S]:
+                self._failures.pop(k, None)
         if len(q) >= MAX_FAILURES:
             self._locked_until[ip] = now + LOCKOUT_S
             q.clear()

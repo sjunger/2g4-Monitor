@@ -6,6 +6,41 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.0.0] – 2026-10-18
+
+Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse, Verlauf).
+
+### Hinzugefügt
+- Dokumentation vollständig: `docs/konfiguration.md` (alle Schlüssel), `docs/api.md`
+  (REST und WebSocket), Abschnitte zu Funktionsumfang, Leistung und Ressourcen im README,
+  Robustheit in `docs/architektur.md`.
+- `docs/abnahme-raspberry-pi.md`: Checkliste für die vorgemerkte Abnahme auf dem Pi.
+- Obergrenze gespeicherter Ereignisse (`storage.max_events`, Standard 100.000).
+- Prüfung von `web.host` (gültige IP-Adresse oder Rechnername).
+- Dienst startet nach dem Zeitabgleich (`time-sync.target`); das Installationsskript
+  aktiviert `systemd-time-wait-sync`.
+- Tests für Zeitsprünge, Wiederaufnahme nach Verarbeitungsfehlern, Ereignis-Obergrenze,
+  begrenzte Verlaufsmarkierungen und ältere Schnappschüsse (insgesamt 170 Tests).
+
+### Geändert
+- Parser und Sweep-Zusammensetzung ca. 38 % schneller; Gesamt-CPU im Betrieb ca. 25 %
+  geringer (blockweises Dekodieren der Ausgabe von hackrf_sweep).
+- Spektrum-Schnappschüsse werden in 0,5-dB-Schritten gespeichert (halber Platz);
+  ältere Einträge bleiben lesbar.
+- Verlauf überträgt höchstens 2000 Ereignisrahmen (die längsten) und nennt die Gesamtzahl.
+- Lernphase der Grundlinie misst gesammelte Daten statt verstrichener Uhrzeit.
+- Reservoir-Stichprobe der Grundlinie mit festem Seed (reproduzierbar).
+
+### Behoben
+- Zeitsprung vorwärts (NTP nach dem Booten) hätte die Lernphase sofort beendet.
+- Zeitsprung rückwärts ließ Wasserfallzeilen und laufende Ereignisspuren hängen.
+- Unerwarteter Fehler in der Verarbeitung hätte die Überwachung dauerhaft angehalten.
+- Zeitabhängiger Test für die Neuverbindung war unter Last unzuverlässig.
+
+### Bekannte Einschränkungen
+- Abnahme auf einem echten Raspberry Pi steht noch aus (vorgemerkt, siehe Checkliste).
+- Windows wird unterstützt, ist aber nicht getestet.
+
 ## [0.5.0] – 2026-10-18
 
 ### Hinzugefügt
@@ -186,6 +221,7 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.0.0]: ./
 [0.5.0]: ./
 [0.4.0]: ./
 [0.3.0]: ./

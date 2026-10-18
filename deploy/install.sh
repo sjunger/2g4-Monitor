@@ -137,6 +137,10 @@ run chmod 640 "$CONF"
 info "systemd-Dienst einrichten und starten"
 run install -m 644 "$PREFIX/deploy/stoersucher.service" "$UNIT"
 run systemctl daemon-reload
+# Pi ohne Echtzeituhr: Dienst erst nach dem Zeitabgleich starten (time-sync.target)
+if [[ $DRY_RUN -eq 1 ]] || systemctl list-unit-files systemd-time-wait-sync.service >/dev/null 2>&1; then
+  run systemctl enable systemd-time-wait-sync.service || warn "systemd-time-wait-sync konnte nicht aktiviert werden"
+fi
 run systemctl enable stoersucher.service
 run systemctl restart stoersucher.service
 

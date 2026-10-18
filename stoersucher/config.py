@@ -108,6 +108,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "data_dir": "data",
         # Aufbewahrungsdauer für Ereignisse und Historie (Tage)
         "retention_days": 30,
+        # Obergrenze gespeicherter Ereignisse (älteste werden gelöscht); schützt die SD-Karte
+        "max_events": 100000,
         # Historie gebündelt alle N Sekunden schreiben (schont die SD-Karte)
         "history_flush_s": 300,
         # optionaler Ringpuffer der Roh-Sweeps im Arbeitsspeicher (0 = aus), Ausdünnung auf N/s
@@ -134,6 +136,7 @@ _RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("web", "port"): (1, 65535),
     ("storage", "retention_days"): (1, 3650),
     ("storage", "history_flush_s"): (5, 3600),
+    ("storage", "max_events"): (100, 10_000_000),
     ("storage", "raw_buffer_minutes"): (0, 60),
     ("storage", "raw_buffer_sps"): (0.1, 100),
     ("display", "averaging_sweeps"): (1, 1000),
@@ -236,6 +239,19 @@ def _norm_exclusion(x: Any) -> Any:
     return out
 
 
+def _valid_host(host: str) -> bool:
+    import ipaddress
+    import re
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        if re.fullmatch(r"[\d.]+", host):
+            return False  # sieht aus wie eine IPv4-Adresse, ist aber ungültig (z. B. 192.168.0.300)
+        # Rechnername nach RFC 1123 (z. B. "localhost", "raspberrypi.local")
+        return bool(re.fullmatch(r"(?=.{1,253}$)([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*", host))
+
+
 def validate(data: dict[str, dict[str, Any]]) -> None:
     for (section, key), (lo, hi) in _RANGES.items():
         v = data[section][key]
@@ -252,6 +268,9 @@ def validate(data: dict[str, dict[str, Any]]) -> None:
         raise ConfigError(f"Unbekannte Farbskala: {data['display']['waterfall_colormap']}")
     if data["simulator"]["interferer"] not in ("", "microwave", "carrier", "wideband"):
         raise ConfigError(f"Unbekannter Störer: {data['simulator']['interferer']}")
+    host = str(data["web"]["host"]).strip()
+    if not _valid_host(host):
+        raise ConfigError(f"web.host '{host}' ist keine gültige Adresse (z. B. 127.0.0.1 oder 0.0.0.0)")
     m = data["monitor"]
     if m["hysteresis_db"] >= m["threshold_db"]:
         raise ConfigError("monitor.hysteresis_db muss kleiner als threshold_db sein")

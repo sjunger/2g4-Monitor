@@ -68,17 +68,25 @@ class Baseline:
     def ready(self) -> bool:
         return self.learned and self.levels is not None
 
+    # Der Lernfortschritt zählt gesammelte Daten (abgeschlossene Schlitze + laufender
+    # Schlitz), nicht die Uhrzeit: Zeitsprünge (z. B. NTP-Abgleich nach dem Booten eines
+    # Raspberry Pi ohne Echtzeituhr) beenden die Lernphase so nicht vorzeitig.
+
+    def _learned_s(self, now: float) -> float:
+        partial = 0.0
+        if self._slot_start is not None:
+            partial = min(self.slot_s, max(0.0, now - self._slot_start))
+        return self.count * self.slot_s + partial
+
     def progress(self, now: float) -> float:
         if self.learned:
             return 1.0
-        if self.learning_started is None:
-            return 0.0
-        return min(1.0, (now - self.learning_started) / max(1.0, self.learning_minutes * 60))
+        return min(1.0, self._learned_s(now) / max(1.0, self.learning_minutes * 60))
 
     def remaining_s(self, now: float) -> float:
-        if self.learned or self.learning_started is None:
-            return 0.0 if self.learned else self.learning_minutes * 60
-        return max(0.0, self.learning_minutes * 60 - (now - self.learning_started))
+        if self.learned:
+            return 0.0
+        return max(0.0, self.learning_minutes * 60 - self._learned_s(now))
 
     # --- Verarbeitung -----------------------------------------------------------
 
@@ -89,7 +97,7 @@ class Baseline:
         self.last_ts = ts
         if self.learning_started is None:
             self.learning_started = ts
-        if self._slot_start is None:
+        if self._slot_start is None or ts < self._slot_start:  # auch bei Zeitsprung zurück
             self._slot_start = ts
         # Reservoir-Stichprobe: jeder Sweep des Schlitzes hat dieselbe Chance
         self._seen += 1
@@ -106,8 +114,8 @@ class Baseline:
         if ts - self._slot_start >= self.slot_s:
             self._close_slot()
             updated = True
-        if not self.learned and self.learning_started is not None and \
-                ts - self.learning_started >= self.learning_minutes * 60 and self.count > 0:
+        if not self.learned and self.count > 0 and \
+                self.count * self.slot_s >= self.learning_minutes * 60 - 1e-6:
             self.learned = True
             log.info("Lernphase abgeschlossen", extra={"slots": self.count})
         return updated

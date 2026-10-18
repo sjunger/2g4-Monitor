@@ -497,6 +497,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
         <fieldset>
           <legend>Speicherung</legend>
           <label class="field"><span>Aufbewahrung (Tage)<small>ältere Ereignisse und Historie werden gelöscht</small></span><input name="storage.retention_days" type="number" min="1" max="3650"></label>
+          <label class="field"><span>Höchstzahl Ereignisse<small>älteste werden darüber gelöscht</small></span><input name="storage.max_events" type="number" min="100" max="10000000"></label>
           <label class="field"><span>Schreibintervall Historie (s)<small>größer = schonender für SD-Karten</small></span><input name="storage.history_flush_s" type="number" min="5" max="3600"></label>
           <label class="field"><span>Rohdaten-Ringpuffer (Minuten)<small>0 = aus; nur im Arbeitsspeicher</small></span><input name="storage.raw_buffer_minutes" type="number" min="0" max="60"></label>
           <label class="field"><span>Rohdaten: Sweeps je Sekunde</span><input name="storage.raw_buffer_sps" type="number" min="0.1" max="100"></label>
@@ -1788,7 +1789,8 @@ async function loadHistory() {
   drawHistory();
   const notes = [];
   if (!hist.minutes) notes.push('Für diesen Zeitraum liegen keine Daten vor.');
-  else notes.push(`${hist.minutes} Minuten mit Daten · Zeile = ${hist.bucket_s >= 60 ? hist.bucket_s / 60 + ' min' : hist.bucket_s + ' s'} · ${hist.events.length} Ereignisse`);
+  else notes.push(`${hist.minutes} Minuten mit Daten · Zeile = ${hist.bucket_s >= 60 ? hist.bucket_s / 60 + ' min' : hist.bucket_s + ' s'} · ${hist.events_total} Ereignisse` +
+    (hist.events_total > hist.events.length ? ` (die ${hist.events.length} längsten markiert)` : ''));
   if (hist.skipped_minutes) notes.push(`${hist.skipped_minutes} Minuten mit anderem Frequenzraster ausgeblendet`);
   notes.push('neueste Zeit oben');
   $('#hist-note').textContent = notes.join(' · ');
