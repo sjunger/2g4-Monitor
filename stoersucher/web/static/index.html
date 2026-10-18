@@ -181,6 +181,20 @@ h3.sub { margin: 18px 2px 8px; font-size: 15px; }
 input.dt { padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
 a.btn { text-decoration: none; color: inherit; display: inline-block; }
 
+/* ---------- Anmeldung, Netzwerk ---------- */
+#login { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: none; place-items: center; padding: 16px; }
+#login.show { display: grid; }
+#login form { width: min(360px, 100%); background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 22px; box-shadow: var(--shadow); }
+#login h2 { margin: 10px 0 4px; font-size: 18px; }
+#login input { width: 100%; padding: 9px 10px; margin: 12px 0; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); font-size: 16px; }
+#login .btn { width: 100%; padding: 9px; font-size: 15px; }
+.warnbox { border: 1px solid var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); border-radius: 6px; padding: 7px 9px; font-size: 13px; margin: 6px 0; }
+.okbox { border: 1px solid var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, transparent); border-radius: 6px; padding: 7px 9px; font-size: 13px; margin: 6px 0; }
+.token-out { display: flex; gap: 6px; margin-top: 6px; }
+.token-out input { flex: 1; min-width: 0; font-family: ui-monospace, Menlo, monospace; font-size: 12px; padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel2); }
+.pw-grid { display: grid; gap: 6px; margin-top: 6px; }
+.pw-grid input { padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+
 /* ---------- Footer, Banner, Dialog, Meldungen ---------- */
 footer { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); color: var(--muted); font-size: 12.5px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; border-top: 1px solid var(--border); background: var(--panel); }
 footer a { color: var(--muted); }
@@ -232,6 +246,9 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
     <span class="chip" title="Dauerüberwachung"><i class="dot" id="st-mon-dot"></i>Überwachung <b id="st-mon">–</b></span>
     <span class="chip" title="Lernphase der Grundlinie" id="st-learn-chip">Lernphase <b id="st-learn">–</b></span>
   </div>
+  <button class="icon-btn" id="logout-btn" title="Abmelden" aria-label="Abmelden" style="display:none">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+  </button>
   <button class="icon-btn" id="theme-btn" title="Hell/Dunkel umschalten" aria-label="Hell/Dunkel umschalten">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path id="theme-icon" d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
   </button>
@@ -487,6 +504,35 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
           <div class="actions"><a class="btn" id="raw-download" href="/api/raw.txt" download style="display:none">Rohdaten herunterladen</a></div>
         </fieldset>
         <fieldset>
+          <legend>Netzwerk &amp; Zugang</legend>
+          <label class="field"><span>Erreichbar für<small>Änderung wirkt nach Neustart</small></span>
+            <select name="web.host">
+              <option value="127.0.0.1">nur diesen Rechner</option>
+              <option value="0.0.0.0">Heimnetz (alle Schnittstellen)</option>
+            </select></label>
+          <label class="field"><span>Port<small>Änderung wirkt nach Neustart</small></span><input name="web.port" type="number" min="1" max="65535"></label>
+          <div id="net-info"></div>
+          <div style="margin-top:10px"><b>Passwort</b></div>
+          <div class="pw-grid">
+            <input type="password" id="pw-current" placeholder="aktuelles Passwort" autocomplete="current-password" aria-label="aktuelles Passwort">
+            <input type="password" id="pw-new" placeholder="neues Passwort (mind. 6 Zeichen)" autocomplete="new-password" aria-label="neues Passwort">
+            <input type="password" id="pw-new2" placeholder="neues Passwort wiederholen" autocomplete="new-password" aria-label="neues Passwort wiederholen">
+          </div>
+          <div class="actions" style="margin-top:6px">
+            <button type="button" class="btn" id="pw-set">Passwort setzen</button>
+            <button type="button" class="btn" id="pw-remove">Passwort entfernen</button>
+          </div>
+          <div style="margin-top:12px"><b>API-Token</b> <small style="color:var(--muted)">für Skripte: Header „Authorization: Bearer …“</small></div>
+          <div class="actions" style="margin-top:6px">
+            <button type="button" class="btn" id="token-new">Neuen Token erzeugen</button>
+            <button type="button" class="btn" id="token-remove">Token widerrufen</button>
+          </div>
+          <div id="token-box"></div>
+          <div class="actions" style="margin-top:12px">
+            <button type="button" class="btn" id="restart-btn">Programm neu starten</button>
+          </div>
+        </fieldset>
+        <fieldset>
           <legend>System</legend>
           <dl class="kv" id="sysinfo"></dl>
           <div class="actions">
@@ -525,6 +571,18 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
 </dialog>
 
 <div id="toasts"></div>
+
+<div id="login" role="dialog" aria-label="Anmeldung">
+  <form id="login-form">
+    <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#0f172a"/><path d="M6 52 L14 46 L20 49 L26 30 L30 44 L34 14 L38 42 L42 34 L48 47 L58 50" fill="none" stroke="#22d3ee" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="34" cy="14" r="5" fill="#f97316"/></svg>
+    <h2>Störsucher 2,4 GHz</h2>
+    <div style="color:var(--muted);font-size:13px">Anmeldung erforderlich</div>
+    <input type="password" id="login-pw" placeholder="Passwort" autocomplete="current-password" aria-label="Passwort" required>
+    <button type="submit" class="btn primary">Anmelden</button>
+    <div class="msg err" id="login-msg" style="margin-top:10px;min-height:18px"></div>
+    <div style="color:var(--muted);font-size:11.5px;margin-top:6px">Die Anmeldung setzt ein technisch notwendiges Cookie (30 Tage).</div>
+  </form>
+</div>
 
 <script>
 'use strict';
@@ -678,6 +736,37 @@ function setAxis(a, wfInfo) {
   dirtySpec = dirtyWf = true;
 }
 
+/* ---------------- Anmeldung ---------------- */
+let authState = { required: false, logged_in: true };
+const rawFetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const r = await rawFetch(...args);
+  if (r.status === 401 && !String(args[0]).startsWith('/api/auth')) showLogin();
+  return r;
+};
+function showLogin(msg = '') {
+  $('#login').classList.add('show');
+  $('#login-msg').textContent = msg;
+  setTimeout(() => $('#login-pw').focus(), 50);
+}
+async function loadAuth() {
+  try { authState = await (await rawFetch('/api/auth')).json(); } catch (e) { /* Server nicht erreichbar */ }
+  $('#logout-btn').style.display = authState.required && authState.method === 'sitzung' ? '' : 'none';
+  return authState;
+}
+$('#login-form').onsubmit = async e => {
+  e.preventDefault();
+  const r = await rawFetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password: $('#login-pw').value }) });
+  const body = await r.json().catch(() => ({}));
+  if (r.ok) location.reload();
+  else { $('#login-msg').textContent = body.error || 'Anmeldung fehlgeschlagen.'; $('#login-pw').select(); }
+};
+$('#logout-btn').onclick = async () => {
+  await rawFetch('/api/auth/logout', { method: 'POST' });
+  location.reload();
+};
+
 /* ---------------- WebSocket ---------------- */
 let ws = null, wsBackoff = 1000, wsConnected = false, lastStatus = null;
 function connect() {
@@ -686,8 +775,10 @@ function connect() {
   ws.binaryType = 'arraybuffer';
   ws.onopen = () => { wsConnected = true; wsBackoff = 1000; };
   ws.onmessage = ev => typeof ev.data === 'string' ? onJson(JSON.parse(ev.data)) : onBinary(ev.data);
-  ws.onclose = () => {
+  ws.onclose = async () => {
     wsConnected = false; renderStatus();
+    const a = await loadAuth();
+    if (a.required && !a.logged_in) { showLogin('Sitzung abgelaufen – bitte erneut anmelden.'); return; }
     setTimeout(connect, wsBackoff); wsBackoff = Math.min(wsBackoff * 2, 15000);
   };
   ws.onerror = () => ws.close();
@@ -1348,6 +1439,7 @@ async function loadSettings() {
     }
     renderExclusions(cfg.monitor.exclusions || []);
     loadStorageInfo();
+    renderNetInfo();
     updateSysinfo();
   } catch (e) { $('#settings-msg').className = 'msg err'; $('#settings-msg').textContent = 'Konfiguration konnte nicht geladen werden.'; }
 }
@@ -1414,6 +1506,62 @@ $('#amp-cb').addEventListener('change', e => {
   $('#amp-cancel').onclick = () => dlg.close();
   dlg.showModal();
 });
+async function renderNetInfo() {
+  const a = await loadAuth();
+  const box = $('#net-info'), urls = [`http://localhost:${a.port}/`].concat((a.addresses || []).map(ip => `http://${ip}:${a.port}/`));
+  let html = '';
+  if (a.network && !a.required) html += `<div class="warnbox">⚠ Im Heimnetz erreichbar, aber ohne Zugangsschutz. Bitte ein Passwort setzen.</div>`;
+  else if (a.required) html += `<div class="okbox">Zugangsschutz aktiv (${[a.password_set && 'Passwort', a.token_set && 'API-Token'].filter(Boolean).join(' und ')}).</div>`;
+  else html += `<div style="color:var(--muted);font-size:13px;margin:6px 0">Nur von diesem Rechner erreichbar. Zugangsschutz ist optional.</div>`;
+  if (a.network) html += `<div style="font-size:13px">Adressen im Heimnetz: ${urls.slice(1).map(u => `<code>${u}</code>`).join(', ') || '–'}</div>`;
+  box.innerHTML = html;
+  $('#pw-current').style.display = a.password_set ? '' : 'none';
+  $('#pw-set').textContent = a.password_set ? 'Passwort ändern' : 'Passwort setzen';
+  $('#pw-remove').style.display = a.password_set ? '' : 'none';
+  $('#token-remove').style.display = a.token_set ? '' : 'none';
+}
+async function authCall(method, url, body) {
+  const r = await rawFetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) toast(data.error || 'Fehler', 'err');
+  return r.ok ? data : null;
+}
+$('#pw-set').onclick = async () => {
+  const n = $('#pw-new').value;
+  if (n !== $('#pw-new2').value) { toast('Die neuen Passwörter stimmen nicht überein.', 'err'); return; }
+  if (await authCall('PUT', '/api/auth/password', { current: $('#pw-current').value, new: n })) {
+    toast('Passwort gespeichert. Der Zugangsschutz ist aktiv.');
+    for (const id of ['#pw-current', '#pw-new', '#pw-new2']) $(id).value = '';
+    renderNetInfo();
+  }
+};
+$('#pw-remove').onclick = async () => {
+  if (!confirm('Passwortschutz wirklich entfernen?')) return;
+  if (await authCall('DELETE', '/api/auth/password', { current: $('#pw-current').value })) {
+    toast('Passwort entfernt.', 'warn'); $('#pw-current').value = ''; renderNetInfo();
+  }
+};
+$('#token-new').onclick = async () => {
+  if (authState.token_set && !confirm('Der bisherige Token wird dabei ungültig. Fortfahren?')) return;
+  const d = await authCall('POST', '/api/auth/token');
+  if (!d) return;
+  $('#token-box').innerHTML = `<div class="warnbox">Token wird nur jetzt angezeigt – bitte kopieren und sicher aufbewahren.</div>
+    <div class="token-out"><input readonly value="${d.token}" id="token-val" aria-label="API-Token"><button type="button" class="btn" id="token-copy">Kopieren</button></div>`;
+  $('#token-copy').onclick = async () => {
+    $('#token-val').select();
+    try { await navigator.clipboard.writeText(d.token); toast('Token kopiert.'); } catch (e) { document.execCommand('copy'); }
+  };
+  renderNetInfo();
+};
+$('#token-remove').onclick = async () => {
+  if (!confirm('API-Token widerrufen? Skripte mit diesem Token verlieren den Zugriff.')) return;
+  if (await authCall('DELETE', '/api/auth/token')) { toast('Token widerrufen.'); $('#token-box').innerHTML = ''; renderNetInfo(); }
+};
+$('#restart-btn').onclick = async () => {
+  if (!confirm('Programm jetzt neu starten? Die Verbindung wird kurz unterbrochen.')) return;
+  if (await authCall('POST', '/api/restart')) toast('Programm startet neu …', 'warn', 8000);
+};
+
 async function loadStorageInfo() {
   try {
     const st = await (await fetch('/api/storage')).json();
@@ -1834,10 +1982,14 @@ applyTheme();
 applyYInputs();
 applyEvFilterUi();
 histUiSync();
-showTab(ui.tab in { live: 1, events: 1, history: 1, settings: 1 } ? ui.tab : 'live');
-loadPlans();
-connect();
 requestAnimationFrame(frame);
+(async () => {
+  const a = await loadAuth();
+  if (a.required && !a.logged_in) { showLogin(); return; }   // erst nach Anmeldung Daten laden
+  showTab(ui.tab in { live: 1, events: 1, history: 1, settings: 1 } ? ui.tab : 'live');
+  loadPlans();
+  connect();
+})();
 </script>
 </body>
 </html>

@@ -2,13 +2,17 @@
 
 Standard: Webserver mit Live-Oberfläche starten.
 ``--dump``: Sweeps einer Quelle nur auf der Konsole ausgeben (ohne Webserver).
+``passwort``: Passwort für den Zugangsschutz setzen (``--entfernen`` zum Abschalten).
+``token``: neuen API-Token erzeugen (``--entfernen`` zum Widerrufen).
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import getpass
 import logging
+import os
 import signal
 import sys
 import time
@@ -18,6 +22,7 @@ import numpy as np
 
 from . import APP_NAME, __version__
 from . import config as config_mod
+from . import lifecycle
 from .logging_setup import setup_logging
 from .model import Sweep
 from .sources import SourceError, create_source, source_types
@@ -40,7 +45,46 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--count", type=int, default=0, help="nach N Sweeps beenden (0 = unbegrenzt)")
     ap.add_argument("--interval", type=float, default=1.0, help="Ausgabeintervall in Sekunden für --dump")
     ap.add_argument("--no-log-file", action="store_true", help="nur auf die Konsole protokollieren")
+    ap.add_argument("befehl", nargs="?", choices=["passwort", "token"],
+                    help="passwort: Zugangspasswort setzen · token: API-Token erzeugen")
+    ap.add_argument("--entfernen", action="store_true", help="mit passwort/token: Schutz entfernen")
     return ap
+
+
+def run_admin(cfg: config_mod.Config, command: str, remove: bool) -> int:
+    """Passwort/Token in der Konfigurationsdatei verwalten (läuft ohne Webserver)."""
+    from .auth import check_password_rules, hash_password, hash_token, new_token
+    if cfg.path is None:
+        print("Keine Konfigurationsdatei angegeben.", file=sys.stderr)
+        return 2
+    web = cfg.data["web"]
+    if command == "passwort":
+        if remove:
+            web["password_hash"] = ""
+            print("Passwortschutz entfernt.")
+        else:
+            pw = getpass.getpass("Neues Passwort: ")
+            err = check_password_rules(pw)
+            if err:
+                print(err, file=sys.stderr)
+                return 2
+            if getpass.getpass("Wiederholen: ") != pw:
+                print("Die Eingaben stimmen nicht überein.", file=sys.stderr)
+                return 2
+            web["password_hash"] = hash_password(pw)
+            print("Passwort gesetzt.")
+    else:
+        if remove:
+            web["api_token_hash"] = ""
+            print("API-Token widerrufen.")
+        else:
+            token = new_token()
+            web["api_token_hash"] = hash_token(token)
+            print("Neuer API-Token (wird nur jetzt angezeigt):")
+            print(token)
+    cfg.save()
+    print(f"Gespeichert in {cfg.path}. Ein bereits laufendes Programm übernimmt die Änderung erst nach einem Neustart.")
+    return 0
 
 
 def apply_overrides(cfg: config_mod.Config, args: argparse.Namespace) -> None:
@@ -132,6 +176,10 @@ def main(argv: list[str] | None = None) -> int:
     except (config_mod.ConfigError, OSError) as exc:
         print(f"Konfigurationsfehler: {exc}", file=sys.stderr)
         return 2
+    if args.befehl:
+        # Verwaltungsbefehle: nur Konsolenausgabe (kein Schreibzugriff auf das Log-Verzeichnis nötig)
+        setup_logging("WARNING", None)
+        return run_admin(cfg, args.befehl, args.entfernen)
     lc = cfg["logging"]
     setup_logging(lc["level"], None if args.no_log_file else lc["dir"], lc["format"], lc["max_bytes"], lc["backup_count"])
     try:
@@ -144,9 +192,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.dump:
             return asyncio.run(run_dump(cfg, args.count, args.interval))
-        return asyncio.run(run_web(cfg))
+        rc = asyncio.run(run_web(cfg))
     except KeyboardInterrupt:
         return 0
+    if lifecycle.restart_requested():
+        # geordnet beendet – jetzt mit denselben Argumenten neu starten
+        log.info("Starte neu")
+        os.execv(sys.executable, [sys.executable, "-m", "stoersucher", *sys.argv[1:]])
+    return rc
 
 
 async def run_web(cfg: config_mod.Config) -> int:
@@ -155,10 +208,20 @@ async def run_web(cfg: config_mod.Config) -> int:
 
     engine = Engine(cfg)
     task = asyncio.create_task(run_server(engine, cfg["web"]["host"], cfg["web"]["port"]))
+    lifecycle.set_shutdown_callback(task.cancel)
     loop = asyncio.get_running_loop()
     if sys.platform != "win32":
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, task.cancel)
+    watchdog = None
+    interval = lifecycle.watchdog_interval()
+    if interval:
+        async def _watchdog() -> None:
+            # beweist systemd, dass die Ereignisschleife läuft (Hardwarefehler behandelt die Quelle selbst)
+            while True:
+                lifecycle.sd_notify("WATCHDOG=1")
+                await asyncio.sleep(interval)
+        watchdog = asyncio.create_task(_watchdog())
     try:
         await task
     except asyncio.CancelledError:
@@ -166,6 +229,9 @@ async def run_web(cfg: config_mod.Config) -> int:
     except OSError as exc:
         print(f"Webserver konnte nicht starten: {exc}", file=sys.stderr)
         return 1
+    finally:
+        if watchdog:
+            watchdog.cancel()
     log.info("Beendet")
     return 0
 

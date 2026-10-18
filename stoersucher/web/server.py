@@ -32,15 +32,18 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
-from .. import APP_NAME, __version__
+from .. import APP_NAME, __version__, lifecycle
+from ..auth import Auth
 from ..channels import get_plans
 from ..config import ConfigError
 from ..engine import Client, Engine
+from . import auth_routes
 
 log = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 ENGINE_KEY = web.AppKey("engine", Engine)
+SOCKETS_KEY = web.AppKey("sockets", set)
 
 # Favicon: stilisierte Antenne mit Funkwellen und Spektrum (auch inline in index.html)
 FAVICON_SVG = (
@@ -58,7 +61,7 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 
 
 # Abschnitte, die über die API geändert werden dürfen
 EDITABLE_SECTIONS = {"source", "sweep", "simulator", "display", "monitor", "web", "storage"}
-SECRET_KEYS = {("web", "password"), ("web", "api_token")}
+SECRET_KEYS = {("web", "password_hash"), ("web", "api_token_hash")}
 
 
 @web.middleware
@@ -112,7 +115,7 @@ async def api_status(request: web.Request) -> web.Response:
 def _public_config(engine: Engine) -> dict:
     data = copy.deepcopy(engine.cfg.to_dict())
     for section, key in SECRET_KEYS:
-        data[section][key + "_set"] = bool(data[section].pop(key, ""))
+        data[section][key.replace("_hash", "") + "_set"] = bool(data[section].pop(key, ""))
     return data
 
 
@@ -133,7 +136,7 @@ async def api_config_put(request: web.Request) -> web.Response:
             return web.json_response({"error": f"Abschnitt nicht änderbar: {section}"}, status=400)
         for key in values:
             if (section, key) in SECRET_KEYS:
-                # Zugangsschutz wird ab Version 0.5.0 gesondert verwaltet
+                # Zugangsschutz wird über /api/auth/… verwaltet
                 return web.json_response({"error": f"{section}.{key} ist hier nicht änderbar"}, status=400)
     try:
         notes = await engine.apply_config(changes)
@@ -274,6 +277,7 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
                 await ws.send_str(msg)
 
     send_task = asyncio.create_task(sender())
+    request.app[SOCKETS_KEY].add(ws)
     engine.add_client(client)
     try:
         async for msg in ws:
@@ -282,6 +286,7 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
             elif msg.type == WSMsgType.ERROR:
                 break
     finally:
+        request.app[SOCKETS_KEY].discard(ws)
         engine.remove_client(client)
         send_task.cancel()
         try:
@@ -293,8 +298,10 @@ async def websocket(request: web.Request) -> web.WebSocketResponse:
 
 
 def create_app(engine: Engine) -> web.Application:
-    app = web.Application(middlewares=[security_headers])
+    app = web.Application(middlewares=[security_headers, auth_routes.auth_middleware])
     app[ENGINE_KEY] = engine
+    app[SOCKETS_KEY] = set()
+    auth_routes.setup(app, Auth(lambda: engine.cfg["web"], lambda: engine.cfg["storage"]["data_dir"]))
     _index_html()  # beim Start prüfen, dass die Datei vorhanden ist
     app.router.add_get("/", index)
     app.router.add_get("/favicon.ico", favicon)
@@ -318,10 +325,16 @@ def create_app(engine: Engine) -> web.Application:
     async def on_startup(app: web.Application) -> None:
         await engine.start()
 
+    async def on_shutdown(app: web.Application) -> None:
+        # offene WebSockets aktiv schließen – sonst wartet das Beenden auf deren Zeitüberschreitung
+        for ws in list(app[SOCKETS_KEY]):
+            await ws.close(code=1001, message=b"Server wird beendet")
+
     async def on_cleanup(app: web.Application) -> None:
         await engine.stop()
 
     app.on_startup.append(on_startup)
+    app.on_shutdown.append(on_shutdown)
     app.on_cleanup.append(on_cleanup)
     return app
 
@@ -333,10 +346,19 @@ async def run_server(engine: Engine, host: str, port: int) -> None:
     await runner.setup()
     site = web.TCPSite(runner, host, port)
     await site.start()
-    shown = "localhost" if host in ("127.0.0.1", "::1") else host
-    log.info("Weboberfläche bereit", extra={"url": f"http://{shown}:{port}/"})
-    print(f"{APP_NAME} {__version__} – Weboberfläche: http://{shown}:{port}/  (Strg+C beendet)", flush=True)
+    urls = [f"http://localhost:{port}/"]
+    network = host not in ("127.0.0.1", "localhost", "::1")
+    if network:
+        addrs = lifecycle.local_addresses() if host in ("0.0.0.0", "::", "") else [host]
+        urls += [f"http://{a}:{port}/" for a in addrs]
+    log.info("Weboberfläche bereit", extra={"urls": " ".join(urls)})
+    print(f"{APP_NAME} {__version__} – Weboberfläche: {'  '.join(urls)}  (Strg+C beendet)", flush=True)
+    if network and not app[auth_routes.AUTH_KEY].required:
+        log.warning("Weboberfläche ist im Netzwerk erreichbar, aber ohne Zugangsschutz – "
+                    "Passwort setzen: Einstellungen → Netzwerk & Zugang oder 'python -m stoersucher passwort'")
+    lifecycle.sd_notify("READY=1\nSTATUS=Weboberfläche bereit")
     try:
         await asyncio.Event().wait()
     finally:
+        lifecycle.sd_notify("STOPPING=1")
         await runner.cleanup()

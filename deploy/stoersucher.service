@@ -1,0 +1,55 @@
+# systemd-Dienst für den Störsucher 2,4 GHz (Raspberry Pi OS / Debian)
+# Installation: deploy/install.sh – oder manuell, siehe README.md „Betrieb als Dienst“.
+[Unit]
+Description=Störsucher 2,4 GHz (HackRF One, nur Empfang)
+Documentation=file:///opt/stoersucher/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=stoersucher
+Group=stoersucher
+# Zugriff auf den HackRF (udev-Regel des Pakets hackrf: Gruppe plugdev)
+SupplementaryGroups=plugdev
+WorkingDirectory=/var/lib/stoersucher
+ExecStart=/opt/stoersucher/.venv/bin/python -m stoersucher --config /etc/stoersucher/stoersucher.toml
+Environment=PYTHONUNBUFFERED=1
+
+# Automatischer Neustart bei Fehlern; Watchdog erkennt eine hängende Ereignisschleife.
+# (Abgezogene Hardware behandelt das Programm selbst und verbindet neu.)
+Restart=always
+RestartSec=5
+WatchdogSec=60
+TimeoutStartSec=60
+TimeoutStopSec=20
+StartLimitIntervalSec=0
+
+# Verzeichnisse (werden von systemd angelegt und dem Dienstbenutzer übergeben)
+StateDirectory=stoersucher
+LogsDirectory=stoersucher
+ConfigurationDirectory=stoersucher
+ReadWritePaths=/etc/stoersucher
+
+# Härtung
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+# AF_NETLINK: libusb erkennt damit An- und Abstecken des HackRF
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

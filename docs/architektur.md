@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: Version 0.4.0. Abschnitte, die erst später umgesetzt werden, sind markiert.
+Stand: Version 0.5.0. Abschnitte, die erst später umgesetzt werden, sind markiert.
 
 ## Überblick
 
@@ -44,6 +44,10 @@ Stand: Version 0.4.0. Abschnitte, die erst später umgesetzt werden, sind markie
 | `storage/db.py` | SQLite: Schema, Migrationen, Ereignisse, Historie, Aufbewahrung |
 | `storage/history.py` | Minutenverdichtung, Rohdaten‑Ringpuffer |
 | `storage/__init__.py` | Speicherdienst: gebündeltes Schreiben, Abfragen, Heatmap, Histogramm, CSV |
+| `auth.py` | Passwort‑ und Token‑Hashes, signierte Sitzungen, Sperre bei Fehlversuchen |
+| `web/auth_routes.py` | Zugangsschutz‑Middleware, Herkunftsprüfung, Anmelde‑ und Verwaltungs‑API, Neustart |
+| `lifecycle.py` | geordneter Neustart, systemd‑Benachrichtigung/Watchdog, Netzwerkadressen |
+| `configtool.py` | Konfiguration von der Kommandozeile anlegen/ändern (Installationsskript) |
 | `timeutil.py` | Umrechnung UTC ↔ Europe/Berlin |
 | `engine.py` | Verteiler: Mittelwert, Spitzen je Bild, Wasserfallpuffer, Clients, Konfigurationsänderungen |
 | `web/server.py` | aiohttp: Oberfläche, REST‑API, WebSocket, Sicherheitsheader |
@@ -243,6 +247,27 @@ register_plan(ChannelPlan(
 Die Oberfläche lädt alle registrierten Raster über `GET /api/channelplans`. Überlappende
 Kanäle werden automatisch auf mehrere Spuren verteilt. `highlight=True` zeichnet einen
 Kanal kräftiger und hinterlegt ihn im Spektrum.
+
+## Zugangsschutz und Betrieb
+
+- Die Oberfläche (`/`) ist öffentlich und enthält keine Daten. Alle Daten‑APIs und der
+  WebSocket prüfen in `auth_middleware` Sitzungs‑Cookie oder API‑Token, sobald ein
+  Passwort oder Token eingerichtet ist. Die Oberfläche zeigt dann ihre Anmeldemaske.
+- Sitzungs‑Cookie: `<ablauf>.<HMAC-SHA256(schlüssel, ablauf + passwort_hash)>`, Schlüssel
+  in `data/secret.key` (0600). Eine Passwortänderung macht alle Sitzungen ungültig, ohne
+  dass serverseitig Sitzungen gespeichert werden müssen.
+- CSRF‑Schutz: Cookie mit `SameSite=Strict`, dazu werden ändernde Anfragen mit fremdem
+  `Origin` abgewiesen.
+- Neustart (`POST /api/restart`): Die Hauptaufgabe wird abgebrochen, Engine und
+  Datenbank werden geordnet beendet, dann ersetzt `os.execv` den Prozess. Unter systemd
+  bleibt die PID erhalten, das Programm meldet `READY=1` erneut.
+- systemd: `Type=notify`. Der Watchdog (`WatchdogSec=60`) bekommt alle 30 s `WATCHDOG=1`
+  aus der Ereignisschleife. Hardwarefehler lösen bewusst keinen Dienst‑Neustart aus, die
+  Quelle verbindet selbst neu.
+- Beim Beenden werden offene WebSockets aktiv geschlossen. Sonst wartet aiohttp rund
+  30 s, und systemd würde das Programm nach `TimeoutStopSec=20` hart beenden.
+- Konfigurationsversion 2 ersetzt Klartext‑Passwort und ‑Token aus Version 1 beim Laden
+  durch Hashes und speichert die Datei sofort neu.
 
 ## Sicherheit
 

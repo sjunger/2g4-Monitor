@@ -1,7 +1,7 @@
 # Konfiguration Störsucher 2,4 GHz
 # Wird auch von der Oberfläche geschrieben.
 
-config_version = 1
+config_version = 2
 
 [source]
 type = "simulator"
@@ -57,8 +57,8 @@ exclusions = []
 [web]
 host = "127.0.0.1"
 port = 8240
-password = ""
-api_token = ""
+password_hash = ""
+api_token_hash = ""
 
 [storage]
 data_dir = "data"

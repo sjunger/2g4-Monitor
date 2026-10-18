@@ -16,7 +16,6 @@ from stoersucher.web.server import STATIC_DIR, create_app
 async def client(tmp_path):
     cfg = config_mod.load(tmp_path / "c.toml")
     cfg.update({"simulator": {"sweeps_per_second": 50}, "display": {"max_fps": 20}})
-    cfg.data["web"]["password"] = "geheim"
     cfg.save()
     engine = Engine(cfg)
     async with TestClient(TestServer(create_app(engine))) as c:
@@ -42,7 +41,7 @@ async def test_index_mit_version_und_sicherheitsheadern(client):
 
 def test_html_ohne_externe_ressourcen():
     html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-    urls = set(re.findall(r"https?://[^\s'\"<>)]+", html))
+    urls = {u for u in re.findall(r"https?://[^\s'\"<>)]+", html) if "${" not in u}  # JS-Vorlagen ausnehmen
     # erlaubt: Impressums-Link und der SVG-Namensraum (kein Abruf)
     assert urls <= {"https://j-lab.io", "http://www.w3.org/2000/svg"}, urls
     assert "<script src" not in html and "<link rel=\"stylesheet\"" not in html
@@ -65,9 +64,15 @@ async def test_status(client):
 
 
 async def test_config_maskiert_geheimnisse(client):
+    from stoersucher.auth import hash_password
+    client.engine.cfg.data["web"]["password_hash"] = hash_password("geheim1", iterations=1000)
+    r = await client.get("/api/config")
+    assert r.status == 401                       # Schutz jetzt aktiv
+    r = await client.post("/api/auth/login", json={"password": "geheim1"})
+    assert r.status == 200
     data = await (await client.get("/api/config")).json()
-    assert "password" not in data["web"]
-    assert data["web"]["password_set"] is True
+    assert "password_hash" not in data["web"] and "api_token_hash" not in data["web"]
+    assert data["web"]["password_set"] is True and data["web"]["api_token_set"] is False
     assert data["sweep"]["lna_gain_db"] == 16
 
 
@@ -78,12 +83,11 @@ async def test_config_aendern_und_speichern(client):
     assert body["config"]["sweep"]["vga_gain_db"] == 30
     saved = config_mod.load(client.cfg_path)
     assert saved["sweep"]["vga_gain_db"] == 30
-    assert saved["web"]["password"] == "geheim"  # bleibt erhalten
 
 
 @pytest.mark.parametrize("payload,status", [
     ({"sweep": {"lna_gain_db": 13}}, 400),
-    ({"web": {"password": "x"}}, 400),
+    ({"web": {"password_hash": "x"}}, 400),
     ({"logging": {"level": "DEBUG"}}, 400),
     ({"sweep": 5}, 400),
 ])

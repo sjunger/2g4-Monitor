@@ -3,10 +3,11 @@
 Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑ISM‑Band**
 (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als Empfänger.
 
-> **Stand: Version 0.4.0** – Datenquellen (HackRF, Simulator, Aufzeichnung),
+> **Stand: Version 0.5.0** – Datenquellen (HackRF, Simulator, Aufzeichnung),
 > Weboberfläche mit Live-Spektrum und Wasserfall, Grundlinie mit Lernphase,
-> Ereigniserkennung, dauerhafte Speicherung (SQLite), Verlauf, Tageszeit-Histogramm
-> und CSV-Export. Betrieb auf dem Raspberry Pi folgt in 0.5.0
+> Ereigniserkennung, dauerhafte Speicherung (SQLite), Verlauf, Tageszeit-Histogramm,
+> CSV-Export, Zugriff im Heimnetz mit Zugangsschutz und Betrieb als systemd-Dienst.
+> Der Dienst ist vorbereitet, aber noch nicht auf einem Raspberry Pi getestet
 > (siehe [CHANGELOG](CHANGELOG.md)).
 
 **Nur Empfang.** Die Software enthält keinerlei Sendefunktion. Die Antennenspeisung
@@ -260,6 +261,144 @@ tatsächlich 238,095 kHz, also 420 Bins für 100 MHz.
 - **Sicherung:** Bei laufendem Programm mit `sqlite3 data/stoersucher.db ".backup sicherung.db"`,
   sonst einfach die Datei kopieren.
 
+## Zugriff im Heimnetz und Zugangsschutz
+
+Standardmäßig ist die Oberfläche nur auf dem eigenen Rechner erreichbar
+(`http://localhost:8240/`). Für den Zugriff vom Smartphone im Heimnetz:
+
+- in der Oberfläche *Einstellungen → Netzwerk & Zugang → Erreichbar für: Heimnetz*,
+  speichern, dann „Programm neu starten“, oder
+- beim Start `--host 0.0.0.0` angeben (gilt nur für diesen Lauf), oder
+- in `stoersucher.toml` im Abschnitt `[web]` den Wert `host = "0.0.0.0"` setzen.
+
+Beim Start nennt das Programm die Adressen, z. B. `http://192.168.0.189:8240/`.
+Unter macOS fragt die Firewall eventuell, ob Python eingehende Verbindungen annehmen darf.
+
+**Zugangsschutz (dringend empfohlen im Netzwerkbetrieb):**
+
+- **Passwort:** *Einstellungen → Netzwerk & Zugang → Passwort setzen*. Danach zeigt die
+  Oberfläche eine Anmeldemaske. Die Anmeldung bleibt 30 Tage gültig (technisch notwendiges
+  Cookie, HttpOnly). Eine Passwortänderung meldet alle anderen Geräte ab. Ohne
+  Oberfläche, z. B. auf dem Pi:
+
+  ```bash
+  python -m stoersucher --config stoersucher.toml passwort
+  ```
+
+  Danach das Programm bzw. den Dienst neu starten. Entfernen: `… passwort --entfernen`.
+- **API‑Token** für Skripte: *Neuen Token erzeugen* (wird nur einmal angezeigt) oder
+  `python -m stoersucher --config stoersucher.toml token`. Verwendung:
+
+  ```bash
+  curl -H "Authorization: Bearer <token>" http://<adresse>:8240/api/status
+  ```
+
+  Für Downloads geht auch `…/api/events.csv?token=<token>`.
+- Gespeichert werden nur Hashes (PBKDF2 bzw. SHA‑256), nie das Passwort selbst.
+- Nach 5 Fehlversuchen innerhalb von 5 Minuten wird die Anmeldung von dieser Adresse
+  für 60 s gesperrt. Ändernde Anfragen von fremden Webseiten werden abgewiesen.
+- Die Verbindung ist unverschlüsselt (HTTP). Für das Heimnetz ist das gedacht, für das
+  Internet nicht. Den Port nicht im Router freigeben.
+
+## Betrieb als Dienst (Raspberry Pi)
+
+Für die 24/7‑Überwachung läuft das Programm als systemd‑Dienst. Er startet automatisch
+beim Booten und bei Fehlern neu. Ein Watchdog erkennt außerdem ein hängendes Programm.
+Ein abgezogener HackRF wird vom Programm selbst erkannt und neu verbunden.
+
+### Mit Installationsskript
+
+```bash
+git clone <repository-url> stoersucher
+```
+
+```bash
+cd stoersucher
+```
+
+```bash
+sudo deploy/install.sh --netzwerk
+```
+
+Ohne `--netzwerk` ist die Oberfläche nur lokal auf dem Pi erreichbar. Mit `--dry-run`
+zeigt das Skript nur an, was es tun würde. Ein erneuter Aufruf (nach `git pull`)
+aktualisiert Programm und Dienst, Konfiguration und Daten bleiben erhalten.
+
+Anschließend ein Passwort setzen und den Dienst neu starten:
+
+```bash
+sudo -u stoersucher /opt/stoersucher/.venv/bin/python -m stoersucher --config /etc/stoersucher/stoersucher.toml passwort
+```
+
+```bash
+sudo systemctl restart stoersucher
+```
+
+### Manuell (entspricht dem Skript)
+
+```bash
+sudo apt install -y hackrf python3 python3-venv python3-pip rsync
+```
+
+```bash
+sudo useradd --system --home-dir /var/lib/stoersucher --no-create-home --shell /usr/sbin/nologin stoersucher
+```
+
+```bash
+sudo usermod -aG plugdev stoersucher
+```
+
+```bash
+sudo rsync -a --exclude .venv/ --exclude .git/ --exclude data/ --exclude logs/ ./ /opt/stoersucher/
+```
+
+```bash
+sudo python3 -m venv /opt/stoersucher/.venv
+```
+
+```bash
+sudo /opt/stoersucher/.venv/bin/pip install /opt/stoersucher
+```
+
+```bash
+sudo install -d -o stoersucher -g stoersucher -m 750 /var/lib/stoersucher /var/log/stoersucher /etc/stoersucher
+```
+
+```bash
+sudo /opt/stoersucher/.venv/bin/python -m stoersucher.configtool /etc/stoersucher/stoersucher.toml source.type=hackrf source.hackrf_sweep_path=/usr/bin/hackrf_sweep storage.data_dir=/var/lib/stoersucher logging.dir=/var/log/stoersucher web.host=0.0.0.0
+```
+
+```bash
+sudo chown stoersucher:stoersucher /etc/stoersucher/stoersucher.toml
+```
+
+```bash
+sudo install -m 644 /opt/stoersucher/deploy/stoersucher.service /etc/systemd/system/
+```
+
+```bash
+sudo systemctl daemon-reload
+```
+
+```bash
+sudo systemctl enable --now stoersucher
+```
+
+### Bedienung des Dienstes
+
+| Aufgabe | Befehl |
+|---|---|
+| Status | `systemctl status stoersucher` |
+| Protokoll live | `journalctl -u stoersucher -f` |
+| Neu starten | `sudo systemctl restart stoersucher` |
+| Anhalten / Starten | `sudo systemctl stop stoersucher` / `sudo systemctl start stoersucher` |
+| Autostart aus | `sudo systemctl disable stoersucher` |
+| Entfernen | `sudo deploy/uninstall.sh` (mit `--alles` auch Daten und Konfiguration) |
+
+Ablage: Programm `/opt/stoersucher`, Konfiguration `/etc/stoersucher/stoersucher.toml`,
+Datenbank und Grundlinie `/var/lib/stoersucher`, Protokolle `/var/log/stoersucher`
+(zusätzlich im Journal).
+
 ## Tests
 
 ```bash
@@ -278,6 +417,10 @@ tatsächlich 238,095 kHz, also 420 Bins für 100 MHz.
 | Port 8240 belegt | Läuft schon eine Instanz? Sonst anderen Port mit `--port` wählen. |
 | Sehr viele Ereignisse bei WLAN‑Kanälen | Normaler WLAN‑Verkehr bei hoher Last. Eigenes WLAN ausschließen, ggf. Schwelle erhöhen. |
 | Störer wird nicht erkannt | Lief er während der Lernphase? Dann „Grundlinie neu lernen“, wenn er aus ist. Häufige Störer: Perzentil senken (z. B. 30 %). |
+| Smartphone erreicht die Oberfläche nicht | `web.host` auf `0.0.0.0` gesetzt und neu gestartet? Gleiches WLAN? Gast‑WLAN trennt Geräte oft. Firewall des Rechners prüfen. |
+| Passwort vergessen | Auf dem Rechner bzw. Pi `python -m stoersucher --config … passwort` ausführen (setzt ein neues), dann neu starten. |
+| „Zu viele Fehlversuche“ | 60 s warten. |
+| Dienst startet nicht | `journalctl -u stoersucher -n 50` zeigt die Ursache, z. B. Fehler in der Konfiguration. |
 | „Keine Daten von hackrf_sweep“ | Gerät hängt. Abziehen und wieder anstecken. Die Software startet den Prozess neu. |
 
 Protokolle liegen in `logs/stoersucher.log` (rotierend).

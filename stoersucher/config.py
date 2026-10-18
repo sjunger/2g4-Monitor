@@ -16,7 +16,7 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-CONFIG_VERSION = 1
+CONFIG_VERSION = 2
 
 # Standardwerte. Struktur: Abschnitt -> Schlüssel -> Wert.
 DEFAULTS: dict[str, dict[str, Any]] = {
@@ -98,8 +98,10 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "web": {
         "host": "127.0.0.1",  # "0.0.0.0" für Zugriff aus dem Heimnetz
         "port": 8240,
-        "password": "",
-        "api_token": "",
+        # Zugangsschutz: nur Hashes werden gespeichert (setzen über Oberfläche oder
+        # "python -m stoersucher passwort"); leer = kein Schutz
+        "password_hash": "",
+        "api_token_hash": "",
     },
     "storage": {
         # Ablage von Datenbank (stoersucher.db) und Grundlinie (baseline.npz)
@@ -277,6 +279,23 @@ def validate(data: dict[str, dict[str, Any]]) -> None:
         raise ConfigError(f"Unbekannter Quellentyp: {data['source']['type']}")
 
 
+def _migrate_1_to_2(raw: dict[str, Any]) -> dict[str, Any]:
+    """Version 1 → 2: Klartext-Passwort und -Token durch Hashes ersetzen."""
+    from .auth import hash_password, hash_token  # spät importieren (Zyklen vermeiden)
+    raw = copy.deepcopy(raw)
+    web = raw.get("web", {})
+    if web.get("password"):
+        web["password_hash"] = hash_password(str(web["password"]))
+        log.info("Konfiguration migriert: Passwort wird jetzt nur noch als Hash gespeichert")
+    if web.get("api_token"):
+        web["api_token_hash"] = hash_token(str(web["api_token"]))
+        log.info("Konfiguration migriert: API-Token wird jetzt nur noch als Hash gespeichert")
+    web.pop("password", None)
+    web.pop("api_token", None)
+    raw["config_version"] = 2
+    return raw
+
+
 def merge_with_defaults(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Rohdaten mit Standardwerten ergänzen. Fehlende/unbekannte Werte protokollieren."""
     version = raw.get("config_version")
@@ -284,7 +303,8 @@ def merge_with_defaults(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
         log.warning("Konfiguration ohne config_version – nehme Version %d an", CONFIG_VERSION)
     elif version > CONFIG_VERSION:
         log.warning("Konfiguration stammt aus neuerer Version (%s > %d)", version, CONFIG_VERSION)
-    # Platz für künftige Migrationen: if version == 1: raw = _migrate_1_to_2(raw)
+    if version is not None and version < 2:
+        raw = _migrate_1_to_2(raw)
 
     result = copy.deepcopy(DEFAULTS)
     for section, values in raw.items():
@@ -324,7 +344,12 @@ def load(path: str | os.PathLike | None, create: bool = True) -> Config:
             validate(data)
         except ConfigError as exc:
             raise ConfigError(f"{p}: {exc}") from exc
-        return Config(data, p)
+        cfg = Config(data, p)
+        old_version = raw.get("config_version")
+        if old_version is not None and old_version < CONFIG_VERSION:
+            cfg.save()  # migrierte Fassung dauerhaft speichern (Klartext-Passwörter entfernen)
+            log.info("Konfiguration auf Version %d aktualisiert", CONFIG_VERSION, extra={"path": str(p)})
+        return cfg
     cfg = Config(copy.deepcopy(DEFAULTS), p)
     if create:
         log.info("Konfigurationsdatei %s nicht vorhanden – lege sie mit Standardwerten an", p)

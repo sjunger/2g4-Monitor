@@ -38,7 +38,7 @@ FILE_VERSION = 1
 
 class Baseline:
     def __init__(self, axis: FrequencyAxis, window_minutes: float = 60, learning_minutes: float = 10,
-                 percentile: float = 50, slot_s: float = 10.0, max_samples: int = 64, seed: int | None = None):
+                 percentile: float = 50, slot_s: float = 10.0, max_samples: int = 64, seed: int | None = 0):
         self.axis = axis
         self.window_minutes = window_minutes
         self.learning_minutes = learning_minutes
@@ -56,7 +56,7 @@ class Baseline:
         self.loaded = False  # aus Datei übernommen
         self.updated_at: float | None = None
         self.last_ts: float | None = None  # Zeitstempel des letzten Sweeps
-        self._rng = np.random.default_rng(seed)
+        self._rng = np.random.default_rng(seed)  # fester Seed: reproduzierbar (z. B. beim Abspielen von Aufzeichnungen)
         self._samples: list[np.ndarray] = []
         self._seen = 0
         self._slot_start: float | None = None

@@ -6,6 +6,45 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.5.0] – 2026-10-18
+
+### Hinzugefügt
+- Zugangsschutz für den Netzwerkbetrieb: Passwort (Anmeldemaske in der Oberfläche,
+  signiertes Sitzungs-Cookie, 30 Tage, HttpOnly, SameSite=Strict) und API-Token
+  (Header `Authorization: Bearer`, `X-Api-Token` oder `?token=`); gespeichert nur als
+  PBKDF2- bzw. SHA-256-Hash; Sperre nach 5 Fehlversuchen; Abweisung ändernder Anfragen
+  fremder Herkunft; Abmelden im Kopfbereich.
+- Einstellungen „Netzwerk & Zugang“: Erreichbarkeit (nur dieser Rechner / Heimnetz),
+  Port, Passwort setzen/ändern/entfernen, Token erzeugen/widerrufen, Anzeige der
+  Heimnetz-Adressen, Warnung bei ungeschütztem Netzwerkbetrieb, „Programm neu starten“.
+- Kommandozeile: `python -m stoersucher passwort` und `… token` (jeweils `--entfernen`);
+  `python -m stoersucher.configtool` zum Anlegen/Ändern der Konfiguration.
+- Ausgabe aller Zugriffsadressen beim Start, Warnung im Protokoll bei Netzwerkbetrieb
+  ohne Schutz.
+- Geordneter Neustart auf Anforderung (`POST /api/restart`).
+- systemd-Dienst `deploy/stoersucher.service` (Type=notify, Watchdog, automatischer
+  Neustart, eigener Benutzer, Härtung) sowie `deploy/install.sh` (Installation und
+  Aktualisierung, `--netzwerk`, `--port`, `--dry-run`) und `deploy/uninstall.sh`.
+- README: Zugriff im Heimnetz, Zugangsschutz, Betrieb als Dienst (Skript und manuelle
+  Schritte), Fehlerbehebung.
+- Tests für Zugangsschutz, Sitzungen, Token, Sperre, Herkunftsprüfung, WebSocket-Schutz,
+  Konfigurationsmigration und systemd-Benachrichtigung.
+
+### Geändert
+- Konfigurationsversion 2: `web.password`/`web.api_token` (Klartext) werden durch
+  `web.password_hash`/`web.api_token_hash` ersetzt; bestehende Dateien werden beim Laden
+  automatisch migriert und gespeichert.
+
+### Behoben
+- Grundlinie verwendet einen festen Zufalls-Seed für die Stichprobe (reproduzierbar,
+  keine sporadisch schwankenden Testergebnisse mehr).
+- Beenden mit offener Oberfläche dauerte rund 30 s (aiohttp wartete auf WebSockets);
+  WebSockets werden jetzt beim Herunterfahren aktiv geschlossen.
+
+### Hinweis
+- Dienst und Installationsskript sind auf dem Mac per Probelauf geprüft; der Test auf
+  einem Raspberry Pi steht noch aus.
+
 ## [0.4.0] – 2026-10-18
 
 ### Hinzugefügt
@@ -147,6 +186,7 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[0.5.0]: ./
 [0.4.0]: ./
 [0.3.0]: ./
 [0.2.0]: ./
