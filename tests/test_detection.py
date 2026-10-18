@@ -300,7 +300,7 @@ def test_szenario_mikrowelle_je_phase_ein_ereignis(tmp_path):
     # Phasen nach der Lernphase: 50–70 s (ab 60 s sichtbar), 110–130, 170–190, 230–240 s
     assert len(mw) == 4
     for e in mw[1:3]:
-        assert 18 <= e.duration_s <= 34
+        assert 18 <= e.duration_s <= 40  # WLAN im Bereich kann per Hysterese verlängern
         assert e.duty_cycle > 0.5
 
 

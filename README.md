@@ -3,9 +3,10 @@
 Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑ISM‑Band**
 (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als Empfänger.
 
-> **Stand: Version 0.3.0** – Datenquellen (HackRF, Simulator, Aufzeichnung),
-> Weboberfläche mit Live-Spektrum und Wasserfall, Grundlinie mit Lernphase und
-> Ereigniserkennung. Dauerhafte Speicherung, Verlauf und CSV-Export folgen in 0.4.0
+> **Stand: Version 0.4.0** – Datenquellen (HackRF, Simulator, Aufzeichnung),
+> Weboberfläche mit Live-Spektrum und Wasserfall, Grundlinie mit Lernphase,
+> Ereigniserkennung, dauerhafte Speicherung (SQLite), Verlauf, Tageszeit-Histogramm
+> und CSV-Export. Betrieb auf dem Raspberry Pi folgt in 0.5.0
 > (siehe [CHANGELOG](CHANGELOG.md)).
 
 **Nur Empfang.** Die Software enthält keinerlei Sendefunktion. Die Antennenspeisung
@@ -134,7 +135,7 @@ Weitere Optionen: `python -m stoersucher --help`. Beenden mit Strg+C.
 
 ## Bedienung
 
-Die Oberfläche hat vier Reiter: **Live**, **Ereignisse**, **Verlauf** (ab 0.4) und
+Die Oberfläche hat vier Reiter: **Live**, **Ereignisse**, **Verlauf** und
 **Einstellungen**. Oben zeigt der Statusbereich jederzeit Quelle, Sweeps/s,
 Verstärkung, Überwachung und Lernphase.
 
@@ -175,12 +176,26 @@ Ereignisse sind rot hinterlegt, Ausschlussbereiche grau schraffiert.
    (*Einstellungen → Überwachung*, „+ WLAN‑Kanal …“, oder in der Ereignisansicht
    „Als Ausschlussbereich übernehmen“).
 
-**Ereignisse:** Liste aller Ereignisse seit Programmstart, sortierbar per Klick auf die
-Spaltenköpfe. Laufende Ereignisse sind mit ● markiert, die Zahl laufender Ereignisse
-steht am Reiter. Ein Klick zeigt die Details mit Spektrum‑Schnappschuss zum
+**Ereignisse:** Alle gespeicherten Ereignisse, filterbar nach Zeitraum, Frequenz,
+Mindestdauer und Mindestpegel und sortierbar per Klick auf die Spaltenköpfe (je 200,
+„Weitere laden“). **CSV‑Export** übernimmt die aktuellen Filter (Semikolon, Dezimalkomma,
+UTF‑8; direkt in Excel/LibreOffice zu öffnen). Laufende Ereignisse sind mit ● markiert,
+die Zahl laufender Ereignisse steht am Reiter. Ein Klick zeigt die Details mit Spektrum‑Schnappschuss zum
 Spitzenzeitpunkt. „Im Live‑Spektrum zeigen“ zoomt auf den Bereich und setzt einen
 Marker. Das Tastverhältnis (Anteil der Sweeps mit Überschreitung) hilft bei der
 Einordnung: Dauerträger ≈ 100 %, Mikrowelle ≈ 50–90 %, WLAN‑Verkehr meist < 40 %.
+
+**Verlauf:**
+
+- *Heatmap* aus Frequenz (waagerecht) und Zeit (senkrecht, neueste oben) für eine Stunde
+  (Zeile = 1 min), einen Tag (2 min) oder eine Woche (15 min). Mit ◀ ▶ blättern,
+  „Jetzt“ springt zurück. Wählbar sind das Maximum je Zeile (zeigt auch kurze Störungen)
+  oder der Mittelwert (zeigt Dauerbelegung).
+- *Ereignisse* sind als weiße Rahmen mit Nummer eingezeichnet. Ein Klick öffnet die Details.
+- *Tageszeit‑Histogramm:* Ereignisse je Stunde (0–23 Uhr Ortszeit) über 7–90 Tage,
+  wahlweise als Raster Wochentag × Stunde. Regelmäßige Muster (mittags, abends,
+  werktags) helfen, den Verursacher zu finden. Die Filter der Ereignisliste
+  (Frequenz, Dauer, Pegel) werden berücksichtigt.
 
 **Cookie:** Nach Einwilligung speichert die Oberfläche Reiter, Kurven, Raster, Zoom,
 Pegelbereich und Farbschema für 7 Tage. Ohne Einwilligung wird nichts gespeichert.
@@ -213,7 +228,10 @@ Wichtige Werte:
 | `monitor` | `threshold_db` / `min_duration_s` | 10 / 2 | Ereignis: X dB über Grundlinie für T Sekunden |
 | `monitor` | `hysteresis_db` / `gap_tolerance_s` | 3 / 3 | Hysterese und Lückentoleranz |
 | `monitor` | `exclusions` | [] | Ausschlussbereiche, z. B. `[{ f_low_mhz = 2427.0, f_high_mhz = 2447.0, label = "Eigenes WLAN" }]` |
-| `storage` | `data_dir` | data | Ablage der Grundlinie (`baseline.npz`) |
+| `storage` | `data_dir` | data | Datenbank (`stoersucher.db`) und Grundlinie (`baseline.npz`) |
+| `storage` | `retention_days` | 30 | Aufbewahrung von Ereignissen und Historie |
+| `storage` | `history_flush_s` | 300 | Historie gebündelt alle N Sekunden schreiben |
+| `storage` | `raw_buffer_minutes` / `raw_buffer_sps` | 0 / 10 | optionaler Rohdaten‑Ringpuffer im Arbeitsspeicher |
 | `web` | `host` / `port` | 127.0.0.1 / 8240 | Adresse der Oberfläche (`0.0.0.0` = Heimnetz, Zugangsschutz folgt in 0.5) |
 
 **Hinweis zum Vorverstärker:** Die maximale Eingangsleistung des HackRF beträgt ca.
@@ -221,6 +239,26 @@ Wichtige Werte:
 
 **Bin‑Breite:** `hackrf_sweep` rechnet mit 20 MHz / FFT‑Größe. 250 kHz ergeben
 tatsächlich 238,095 kHz, also 420 Bins für 100 MHz.
+
+## Datenspeicherung
+
+- **Datenbank:** `data/stoersucher.db` (SQLite, WAL‑Modus). Sie enthält die Ereignisse
+  samt Spektrum‑Schnappschuss und eine verdichtete Historie: je Minute Maximum und
+  Mittelwert je Frequenz‑Bin, in 0,5‑dB‑Schritten. Das sind etwa 1 kB je Minute, 30 Tage
+  belegen rund 40 MB.
+- **Aufbewahrung:** Ältere Daten werden beim Start und alle 6 Stunden gelöscht.
+- **Schonender Schreibbetrieb:** Die Historie wird gebündelt alle 5 Minuten geschrieben.
+  Ereignisse werden bei Beginn und Ende geschrieben, laufende höchstens einmal pro Minute.
+  Bei einem Stromausfall gehen höchstens die letzten Minuten der Historie verloren, offene
+  Ereignisse werden beim nächsten Start geschlossen.
+- **Rohdaten:** Sie werden standardmäßig nicht gespeichert. Optional hält ein Ringpuffer
+  die letzten N Minuten im Arbeitsspeicher (*Einstellungen → Speicherung*). „Rohdaten
+  herunterladen“ liefert sie im Format von `hackrf_sweep`, so lassen sie sich mit
+  `--file` wieder abspielen.
+- **Versionen:** Die Datenbank hat eine eigene Schemaversion. Neuere Programmversionen
+  übernehmen bestehende Daten automatisch.
+- **Sicherung:** Bei laufendem Programm mit `sqlite3 data/stoersucher.db ".backup sicherung.db"`,
+  sonst einfach die Datei kopieren.
 
 ## Tests
 

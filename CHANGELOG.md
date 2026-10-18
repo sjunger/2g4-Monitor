@@ -6,6 +6,40 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.4.0] – 2026-10-18
+
+### Hinzugefügt
+- SQLite-Datenbank (`data/stoersucher.db`) im WAL-Modus mit eigener Schemaversion
+  (`PRAGMA user_version`) und schrittweisen Migrationen; Datenbanken aus neueren Versionen
+  werden abgelehnt.
+- Dauerhafte Speicherung der Ereignisse inkl. Spektrum-Schnappschuss; Ereignisnummern
+  laufen über Neustarts weiter; nach einem Absturz offene Ereignisse werden geschlossen.
+- Verdichtete Spektrumhistorie: je Minute Maximum und Mittelwert je Bin als Binärblock
+  (0,5-dB-Schritte, ca. 1 kB/min).
+- Schonender Schreibbetrieb: Historie gebündelt (Standard alle 5 min), Schreiben in einem
+  Hintergrund-Thread über eine Warteschlange.
+- Aufbewahrungsdauer (Standard 30 Tage) mit automatischer Bereinigung beim Start und
+  alle 6 Stunden.
+- Optionaler Rohdaten-Ringpuffer der letzten N Minuten im Arbeitsspeicher, Download im
+  `hackrf_sweep`-Format (mit der Replay-Quelle abspielbar).
+- REST-API: Ereignisse mit Filtern (Zeitraum, Frequenz, Dauer, Pegel), Sortierung und
+  Seiten; `GET /api/events.csv`, `/api/history`, `/api/stats/hourly`, `/api/storage`,
+  `/api/raw.txt`.
+- Oberfläche „Ereignisse“: Filterleiste, serverseitige Sortierung, „Weitere laden“,
+  CSV-Export mit den aktuellen Filtern, Details aus der Datenbank.
+- Oberfläche „Verlauf“: Heatmap Frequenz × Zeit für Stunde, Tag und Woche (Maximum oder
+  Mittelwert) mit Blättern, markierten und anklickbaren Ereignissen, Hover-Werten;
+  Tageszeit-Histogramm (0–23 Uhr, Ortszeit) über 7–90 Tage, optional Wochentag × Stunde.
+- Einstellungen „Speicherung“ mit Datenbank-Statistik.
+- Tests für Datenbank, Migration, Verdichtung, Rohdaten-Export, Speicherdienst und API.
+
+### Geändert
+- `GET /api/events` liefert jetzt `{total, offset, events}` aus der Datenbank.
+- Tests laufen jeweils in einem eigenen temporären Arbeitsverzeichnis.
+
+### Behoben
+- Einheit „MHz“ überlappte die erste Frequenzbeschriftung.
+
 ## [0.3.0] – 2026-10-18
 
 ### Hinzugefügt
@@ -113,6 +147,7 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[0.4.0]: ./
 [0.3.0]: ./
 [0.2.0]: ./
 [0.1.0]: ./

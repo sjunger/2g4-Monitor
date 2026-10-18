@@ -43,6 +43,12 @@ from ..model import FrequencyAxis, Sweep
 _event_ids = itertools.count(1)
 
 
+def set_next_event_id(n: int) -> None:
+    """Nächste Ereignis-Nummer festlegen (beim Start: höchste Nummer in der Datenbank + 1)."""
+    global _event_ids
+    _event_ids = itertools.count(max(1, int(n)))
+
+
 @dataclass
 class Guess:
     """Vermutung zum Signaltyp (Stufe 3)."""

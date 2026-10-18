@@ -102,8 +102,15 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "api_token": "",
     },
     "storage": {
+        # Ablage von Datenbank (stoersucher.db) und Grundlinie (baseline.npz)
         "data_dir": "data",
+        # Aufbewahrungsdauer für Ereignisse und Historie (Tage)
         "retention_days": 30,
+        # Historie gebündelt alle N Sekunden schreiben (schont die SD-Karte)
+        "history_flush_s": 300,
+        # optionaler Ringpuffer der Roh-Sweeps im Arbeitsspeicher (0 = aus), Ausdünnung auf N/s
+        "raw_buffer_minutes": 0.0,
+        "raw_buffer_sps": 10.0,
     },
     "logging": {
         "level": "INFO",
@@ -124,6 +131,9 @@ _RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("sweep", "vga_gain_db"): (0, 62),
     ("web", "port"): (1, 65535),
     ("storage", "retention_days"): (1, 3650),
+    ("storage", "history_flush_s"): (5, 3600),
+    ("storage", "raw_buffer_minutes"): (0, 60),
+    ("storage", "raw_buffer_sps"): (0.1, 100),
     ("display", "averaging_sweeps"): (1, 1000),
     ("monitor", "learning_minutes"): (0.1, 1440),
     ("monitor", "window_minutes"): (1, 1440),

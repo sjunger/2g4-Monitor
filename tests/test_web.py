@@ -135,3 +135,69 @@ async def test_websocket_live_daten(client):
     assert KIND_FRAME in kinds
     await ws.close()
     assert len(client.engine.clients) == 0
+
+
+# --- Speicherung, Verlauf, Export (0.4.0) ------------------------------------------------
+
+
+def _store_events(client, n=3):
+    import time as _t
+    from stoersucher.detectors import Event
+    evs = []
+    for i in range(n):
+        e = Event("schwelle", _t.time() - 3600 + i * 600, 2440e6 + i * 10e6, 2445e6 + i * 10e6,
+                  end=_t.time() - 3600 + i * 600 + 30 * (i + 1), peak_db=-50 + i, duty_cycle=0.5)
+        e.last_seen = e.end
+        client.engine.storage.on_event("started", e)
+        client.engine.storage.on_event("ended", e)
+        evs.append(e)
+    return evs
+
+
+async def test_events_aus_datenbank_mit_filter(client):
+    evs = _store_events(client)
+    data = await (await client.get("/api/events")).json()
+    assert data["total"] == 3 and [e["id"] for e in data["events"]] == [e.id for e in reversed(evs)]
+    data = await (await client.get("/api/events?f_min=2455&min_duration=50&sort=duration_s&dir=asc")).json()
+    assert [e["id"] for e in data["events"]] == [evs[1].id, evs[2].id]
+    detail = await (await client.get(f"/api/events/{evs[0].id}")).json()
+    assert detail["id"] == evs[0].id
+    r = await client.get("/api/events?f_min=abc")
+    assert r.status == 400
+
+
+async def test_events_csv(client):
+    _store_events(client)
+    r = await client.get("/api/events.csv?min_duration=50")
+    text = await r.text()
+    assert r.status == 200 and r.content_type == "text/csv"
+    assert "attachment" in r.headers["Content-Disposition"]
+    lines = text.lstrip("﻿").strip().split("\r\n")
+    assert len(lines) == 3 and lines[0].startswith("Nr;")
+
+
+async def test_history_und_tageszeit(client):
+    import asyncio
+    await asyncio.sleep(0.3)  # einige Sweeps des Simulators
+    h = await (await client.get("/api/history?range=hour")).json()
+    assert h["rows"] == 60 and h["bucket_s"] == 60
+    assert h["axis"]["num_bins"] == 420 and h["minutes"] >= 1   # laufende Minute
+    assert (await client.get("/api/history?range=jahr")).status == 400
+    assert (await client.get("/api/history?kind=median")).status == 400
+    _store_events(client)
+    st = await (await client.get("/api/stats/hourly?days=7")).json()
+    assert st["total"] == 3 and len(st["hours"]) == 24 and len(st["weekday_hours"]) == 7
+
+
+async def test_storage_und_rohdaten(client):
+    st = await (await client.get("/api/storage")).json()
+    assert st["schema_version"] >= 1 and st["path"].endswith("stoersucher.db")
+    assert (await client.get("/api/raw.txt")).status == 404
+    r = await client.put("/api/config", json={"storage": {"raw_buffer_minutes": 1}})
+    assert r.status == 200
+    import asyncio
+    await asyncio.sleep(0.5)
+    r = await client.get("/api/raw.txt")
+    text = await r.text()
+    assert r.status == 200 and text.count("\n") >= 20
+    assert text.split(", ")[2] == "2400000000"

@@ -53,3 +53,10 @@ sys.exit(0)
         return wrapper
 
     return make
+
+
+@pytest.fixture(autouse=True)
+def _eigenes_arbeitsverzeichnis(tmp_path, monkeypatch):
+    """Jeder Test läuft in einem eigenen temporären Verzeichnis, damit relative Pfade
+    (z. B. ``data/``, ``logs/``) nicht im Projekt landen."""
+    monkeypatch.chdir(tmp_path)

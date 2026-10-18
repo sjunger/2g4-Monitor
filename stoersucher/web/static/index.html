@@ -170,6 +170,17 @@ tr.live td:first-child::before { content: "●"; color: var(--err); margin-right
   .hide-sm { display: none; }
 }
 
+/* ---------- Verlauf ---------- */
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.seg button { border: none; border-right: 1px solid var(--border); background: var(--panel2); padding: 4px 10px; cursor: pointer; font-size: 13px; }
+.seg button:last-child { border-right: none; }
+.seg button.active { background: var(--accent); color: var(--accent-text); }
+#hist-wrap { height: clamp(260px, 52vh, 720px); }
+#hourly-wrap { height: 230px; }
+h3.sub { margin: 18px 2px 8px; font-size: 15px; }
+input.dt { padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+a.btn { text-decoration: none; color: inherit; display: inline-block; }
+
 /* ---------- Footer, Banner, Dialog, Meldungen ---------- */
 footer { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); color: var(--muted); font-size: 12.5px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; border-top: 1px solid var(--border); background: var(--panel); }
 footer a { color: var(--muted); }
@@ -299,7 +310,39 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
       </div>
     </div>
     <div class="learnbar" id="learnbar" style="display:none"><i></i></div>
-    <p class="infoline">Ereignisse seit Programmstart (im Speicher). Dauerhafte Speicherung, Filter und CSV-Export folgen in 0.4.0.</p>
+    <div class="toolbar" id="ev-filter">
+      <div class="group">
+        <span class="lbl">Zeitraum</span>
+        <select class="sm" id="evf-period">
+          <option value="3600">letzte Stunde</option><option value="86400">letzte 24 h</option>
+          <option value="604800">letzte 7 Tage</option><option value="2592000">letzte 30 Tage</option>
+          <option value="all">alle</option><option value="custom">benutzerdefiniert …</option>
+        </select>
+        <span id="evf-custom" style="display:none">
+          <input class="dt" type="datetime-local" id="evf-from" aria-label="von"> –
+          <input class="dt" type="datetime-local" id="evf-to" aria-label="bis">
+        </span>
+      </div>
+      <div class="group">
+        <span class="lbl">Frequenz</span>
+        <input class="num" id="evf-fmin" type="number" step="any" placeholder="von" aria-label="Frequenz von (MHz)">
+        <span>–</span>
+        <input class="num" id="evf-fmax" type="number" step="any" placeholder="bis" aria-label="Frequenz bis (MHz)">
+        <span class="lbl">MHz</span>
+      </div>
+      <div class="group">
+        <span class="lbl">Dauer ≥</span>
+        <input class="num" id="evf-mindur" type="number" step="any" min="0" placeholder="s" aria-label="Mindestdauer (s)">
+        <span class="lbl">Spitze ≥</span>
+        <input class="num" id="evf-minpeak" type="number" step="any" placeholder="dB" aria-label="Mindestpegel (dB)">
+      </div>
+      <div class="group">
+        <button class="btn primary" id="evf-apply">Filtern</button>
+        <button class="btn" id="evf-reset">Zurücksetzen</button>
+        <a class="btn" id="evf-csv" href="/api/events.csv" download>CSV-Export</a>
+      </div>
+    </div>
+    <div class="infoline" id="ev-count"></div>
     <div class="table-wrap">
       <table class="events" id="ev-table">
         <thead><tr>
@@ -310,8 +353,9 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
         </tr></thead>
         <tbody></tbody>
       </table>
-      <div class="empty" id="ev-empty">Noch keine Ereignisse.</div>
+      <div class="empty" id="ev-empty">Keine Ereignisse im gewählten Zeitraum.</div>
     </div>
+    <div class="actions"><button class="btn" id="ev-more" style="display:none">Weitere laden</button></div>
     <div class="ev-detail" id="ev-detail">
       <div>
         <div class="chart" id="snap-wrap"><canvas id="snap"></canvas></div>
@@ -329,10 +373,38 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
 
   <!-- ================= VERLAUF ================= -->
   <section class="tab" id="tab-history" role="tabpanel">
-    <div class="placeholder">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></svg>
-      <p><b>Verlauf</b> (Heatmap über Stunde, Tag, Woche und Tageszeit-Histogramm)<br>folgt in Version 0.4.0.</p>
+    <div class="toolbar">
+      <div class="seg" id="hist-range">
+        <button data-r="hour">Stunde</button><button data-r="day">Tag</button><button data-r="week">Woche</button>
+      </div>
+      <div class="group">
+        <button class="btn" id="hist-prev" title="früher">◀</button>
+        <span id="hist-label" style="min-width:180px;text-align:center"></span>
+        <button class="btn" id="hist-next" title="später">▶</button>
+        <button class="btn" id="hist-now">Jetzt</button>
+      </div>
+      <div class="group">
+        <span class="lbl">Wert</span>
+        <select class="sm" id="hist-kind"><option value="max">Maximum je Zeile</option><option value="mean">Mittelwert</option></select>
+        <label class="toggle" style="color:var(--event)"><input type="checkbox" id="hist-events"><i class="sw"></i>Ereignisse</label>
+      </div>
     </div>
+    <div class="chart" id="hist-wrap"><canvas id="hist"></canvas><div class="hover-info" id="hist-info" style="top:6px;bottom:auto"></div></div>
+    <div class="infoline" id="hist-note"></div>
+
+    <h3 class="sub">Ereignisse nach Tageszeit</h3>
+    <div class="toolbar">
+      <div class="group">
+        <span class="lbl">Zeitraum</span>
+        <select class="sm" id="hourly-days">
+          <option value="7">7 Tage</option><option value="14">14 Tage</option><option value="30">30 Tage</option><option value="90">90 Tage</option>
+        </select>
+        <label class="toggle"><input type="checkbox" id="hourly-weekday"><i class="sw"></i>nach Wochentag</label>
+        <span class="lbl">Filter der Ereignisliste (Frequenz, Dauer, Pegel) werden berücksichtigt.</span>
+      </div>
+    </div>
+    <div class="chart" id="hourly-wrap"><canvas id="hourly"></canvas><div class="hover-info" id="hourly-info" style="top:6px;bottom:auto"></div></div>
+    <div class="infoline" id="hourly-note"></div>
   </section>
 
   <!-- ================= EINSTELLUNGEN ================= -->
@@ -406,6 +478,15 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
           </div>
         </fieldset>
         <fieldset>
+          <legend>Speicherung</legend>
+          <label class="field"><span>Aufbewahrung (Tage)<small>ältere Ereignisse und Historie werden gelöscht</small></span><input name="storage.retention_days" type="number" min="1" max="3650"></label>
+          <label class="field"><span>Schreibintervall Historie (s)<small>größer = schonender für SD-Karten</small></span><input name="storage.history_flush_s" type="number" min="5" max="3600"></label>
+          <label class="field"><span>Rohdaten-Ringpuffer (Minuten)<small>0 = aus; nur im Arbeitsspeicher</small></span><input name="storage.raw_buffer_minutes" type="number" min="0" max="60"></label>
+          <label class="field"><span>Rohdaten: Sweeps je Sekunde</span><input name="storage.raw_buffer_sps" type="number" min="0.1" max="100"></label>
+          <dl class="kv" id="storage-info" style="margin-top:8px"></dl>
+          <div class="actions"><a class="btn" id="raw-download" href="/api/raw.txt" download style="display:none">Rohdaten herunterladen</a></div>
+        </fieldset>
+        <fieldset>
           <legend>System</legend>
           <dl class="kv" id="sysinfo"></dl>
           <div class="actions">
@@ -474,6 +555,8 @@ const DEFAULT_UI = {
   show: { cur: true, avg: true, max: true, base: true },
   grids: { wifi: true, bluetooth: false, zigbee: false, qo100: false },
   zoom: null, yMin: -100, yMax: -20, wfAuto: true, wfMin: -90, wfMax: -40,
+  evf: { period: '86400', fmin: '', fmax: '', mindur: '', minpeak: '' },
+  hist: { range: 'day', kind: 'max', events: true }, hourly: { days: 30, weekday: false },
 };
 let ui = JSON.parse(JSON.stringify(DEFAULT_UI));
 let consent = false;
@@ -547,7 +630,8 @@ function showTab(name) {
   for (const b of $$('nav.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   for (const s of $$('section.tab')) s.classList.toggle('active', s.id === 'tab-' + name);
   if (name === 'settings') { $('#settings-msg').textContent = ''; loadSettings(); }
-  if (name === 'events') { renderEvents(); if (detailEvent) requestAnimationFrame(drawSnapshot); }
+  if (name === 'events') { loadEventList(true); if (detailEvent) requestAnimationFrame(drawSnapshot); }
+  if (name === 'history') { loadHistory(); loadHourly(); }
   dirtySpec = dirtyWf = true;
   saveUi();
 }
@@ -615,7 +699,7 @@ function onJson(m) {
       display = m.display; sourceType = m.source_type;
       if (m.monitor) monitorCfg = m.monitor;
       for (const ev of m.active_events || []) events.set(ev.id, ev);
-      loadEvents();
+      if (ui.tab === 'events') loadEventList(true);
       if (m.axis) setAxis(m.axis, m.waterfall);
       setInterfererUi(m.interferer);
       lastStatus = m.status; renderStatus(); recolorWaterfall();
@@ -634,12 +718,16 @@ function onJson(m) {
     case 'reset':
       cur = avg = maxHold = null; dirtySpec = true;
       break;
-    case 'event':
-      if (m.action === 'merged') { events.delete(m.event.id); scheduleEventRender(); dirtySpec = true; break; }
-      events.set(m.event.id, m.event);
-      if (selectedEvent === m.event.id && m.action === 'ended') showEvent(m.event.id);
-      scheduleEventRender(); dirtySpec = true;
+    case 'event': {
+      const ev = m.event;
+      if (m.action === 'merged' || m.action === 'ended') events.delete(ev.id); else events.set(ev.id, ev);
+      const i = evList.findIndex(x => x.id === ev.id);
+      if (i >= 0) { if (m.action === 'merged') evList.splice(i, 1); else evList[i] = ev; scheduleEventRender(); }
+      if (m.action === 'started' || m.action === 'ended') scheduleListReload();
+      if (selectedEvent === ev.id && m.action === 'ended') showEvent(ev.id);
+      dirtySpec = true;
       break;
+    }
     case 'notice':
       toast(m.text, m.level);
       break;
@@ -824,7 +912,7 @@ function drawSpectrum() {
   }
   ctx.save(); ctx.translate(11, (pt + pb) / 2); ctx.rotate(-Math.PI / 2);
   ctx.textBaseline = 'middle'; ctx.fillText(dbUnit(), 0, 0); ctx.restore();
-  ctx.textAlign = 'right'; ctx.fillText('MHz', pl - 5, pb + 5);
+  ctx.textAlign = 'right'; ctx.fillText('MHz', pl - 20, pb + 5);
 
   // Kanalraster: Streifen oberhalb + hervorgehobene Bereiche im Diagramm
   let gy = 4;
@@ -1259,6 +1347,7 @@ async function loadSettings() {
       if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? '';
     }
     renderExclusions(cfg.monitor.exclusions || []);
+    loadStorageInfo();
     updateSysinfo();
   } catch (e) { $('#settings-msg').className = 'msg err'; $('#settings-msg').textContent = 'Konfiguration konnte nicht geladen werden.'; }
 }
@@ -1325,6 +1414,22 @@ $('#amp-cb').addEventListener('change', e => {
   $('#amp-cancel').onclick = () => dlg.close();
   dlg.showModal();
 });
+async function loadStorageInfo() {
+  try {
+    const st = await (await fetch('/api/storage')).json();
+    const mb = (st.size_bytes / 1048576).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+    const rows = [
+      ['Datenbank', `${mb} MB · Schema ${st.schema_version}`],
+      ['Ereignisse', st.events.toLocaleString('de-DE') + (st.oldest_event ? ` (seit ${fmtDateTime.format(new Date(st.oldest_event * 1000))})` : '')],
+      ['Historie', `${st.history_minutes.toLocaleString('de-DE')} Minuten` + (st.history_from ? ` (seit ${fmtDateTime.format(new Date(st.history_from * 1000))})` : '')],
+      ['Ungeschrieben', `${st.pending_minutes} Minuten` + (st.last_flush ? ` · zuletzt geschrieben ${fmtTime.format(new Date(st.last_flush * 1000))}` : '')],
+      ['Pfad', `<span style="word-break:break-all">${st.path}</span>`],
+    ];
+    if (st.raw_buffer_minutes > 0) rows.push(['Rohdaten-Puffer', `${st.raw_buffer_sweeps.toLocaleString('de-DE')} Sweeps`]);
+    $('#storage-info').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+    $('#raw-download').style.display = st.raw_buffer_minutes > 0 ? '' : 'none';
+  } catch (e) { /* ignorieren */ }
+}
 function updateSysinfo() {
   const st = lastStatus && lastStatus.source;
   const rows = [
@@ -1345,13 +1450,58 @@ function fmtDuration(s) {
 }
 
 /* ---------------- Ereignisse ---------------- */
-async function loadEvents() {
+let evList = [], evTotal = 0;
+const EV_PAGE = 200;
+function evFilterParams() {
+  const f = ui.evf, q = new URLSearchParams();
+  const now = Date.now() / 1000;
+  if (f.period === 'custom') {
+    const a = $('#evf-from').value, b = $('#evf-to').value;
+    if (a) q.set('from', new Date(a).getTime() / 1000);
+    if (b) q.set('to', new Date(b).getTime() / 1000);
+  } else if (f.period !== 'all') q.set('from', Math.floor(now - Number(f.period)));
+  if (f.fmin !== '') q.set('f_min', f.fmin);
+  if (f.fmax !== '') q.set('f_max', f.fmax);
+  if (f.mindur !== '') q.set('min_duration', f.mindur);
+  if (f.minpeak !== '') q.set('min_peak', Number(f.minpeak) - calOff()); // Anzeige -> relativ
+  return q;
+}
+function readEvFilter() {
+  ui.evf = { period: $('#evf-period').value, fmin: $('#evf-fmin').value, fmax: $('#evf-fmax').value,
+             mindur: $('#evf-mindur').value, minpeak: $('#evf-minpeak').value };
+  saveUi();
+}
+function applyEvFilterUi() {
+  const f = ui.evf;
+  $('#evf-period').value = f.period; $('#evf-fmin').value = f.fmin; $('#evf-fmax').value = f.fmax;
+  $('#evf-mindur').value = f.mindur; $('#evf-minpeak').value = f.minpeak;
+  $('#evf-custom').style.display = f.period === 'custom' ? '' : 'none';
+}
+async function loadEventList(reset = true) {
+  const q = evFilterParams();
+  q.set('sort', evSort.key); q.set('dir', evSort.dir); q.set('limit', EV_PAGE);
+  q.set('offset', reset ? 0 : evList.length);
+  $('#evf-csv').href = '/api/events.csv?' + evFilterParams().toString();
   try {
-    const list = await (await fetch('/api/events?limit=500')).json();
-    for (const ev of list) events.set(ev.id, ev);
-    scheduleEventRender();
+    const r = await fetch('/api/events?' + q.toString());
+    const body = await r.json();
+    if (!r.ok) { toast(body.error || 'Fehler beim Laden der Ereignisse', 'err'); return; }
+    evList = reset ? body.events : evList.concat(body.events);
+    evTotal = body.total;
+    renderEvents();
   } catch (e) { /* Server noch nicht bereit */ }
 }
+let listReloadTimer = 0;
+function scheduleListReload() {
+  if (ui.tab !== 'events' || listReloadTimer) return;
+  listReloadTimer = setTimeout(() => { listReloadTimer = 0; loadEventList(true); }, 2000);
+}
+$('#evf-period').onchange = () => { $('#evf-custom').style.display = $('#evf-period').value === 'custom' ? '' : 'none'; };
+$('#evf-apply').onclick = () => { readEvFilter(); loadEventList(true); };
+$('#evf-reset').onclick = () => { ui.evf = JSON.parse(JSON.stringify(DEFAULT_UI.evf)); applyEvFilterUi(); saveUi(); loadEventList(true); };
+for (const id of ['#evf-fmin', '#evf-fmax', '#evf-mindur', '#evf-minpeak'])
+  $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('#evf-apply').click(); });
+$('#ev-more').onclick = () => loadEventList(false);
 let evRenderTimer = 0;
 function scheduleEventRender() {
   if (evRenderTimer) return;
@@ -1364,10 +1514,12 @@ function fmtDur(s) {
 }
 function renderEvents() {
   if (ui.tab !== 'events') return;
-  const list = [...events.values()];
-  const { key, dir } = evSort, sgn = dir === 'asc' ? 1 : -1;
-  list.sort((a, b) => (a[key] - b[key]) * sgn || (b.id - a.id));
+  const list = evList;
+  const { key, dir } = evSort;
   const off = calOff();
+  $('#ev-count').textContent = evTotal ? `${evTotal.toLocaleString('de-DE')} Ereignis${evTotal > 1 ? 'se' : ''}` +
+    (evTotal > list.length ? ` · ${list.length} angezeigt` : '') : '';
+  $('#ev-more').style.display = evTotal > list.length ? '' : 'none';
   $('#ev-table tbody').innerHTML = list.map(ev => `<tr data-id="${ev.id}" class="${ev.active ? 'live' : ''} ${ev.id === selectedEvent ? 'sel' : ''}">
     <td>${fmtDateTime.format(new Date(ev.start * 1000))}</td><td>${fmtDur(ev.duration_s)}</td>
     <td>${nf(ev.f_center_mhz, 3)}</td><td>${nf(ev.bandwidth_mhz, 2)} MHz</td>
@@ -1378,7 +1530,7 @@ function renderEvents() {
 }
 for (const th of $$('#ev-table th')) th.onclick = () => {
   evSort = { key: th.dataset.key, dir: evSort.key === th.dataset.key && evSort.dir === 'desc' ? 'asc' : 'desc' };
-  renderEvents();
+  loadEventList(true);
 };
 $('#ev-table tbody').onclick = e => { const tr = e.target.closest('tr'); if (tr) showEvent(Number(tr.dataset.id)); };
 let detailEvent = null;
@@ -1462,6 +1614,209 @@ $('#mon-relearn').onclick = async () => {
   await fetch('/api/monitor/relearn', { method: 'POST' });
 };
 
+/* ---------------- Verlauf ---------------- */
+const HIST_SPAN = { hour: 3600, day: 86400, week: 7 * 86400 };
+let hist = null, histEnd = null, histOff = document.createElement('canvas'), histRange = [0, 0], histTimer = 0;
+const fmtDay = new Intl.DateTimeFormat('de-DE', { timeZone: TZ, weekday: 'short', day: '2-digit', month: '2-digit' });
+const fmtHM = new Intl.DateTimeFormat('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
+function histUiSync() {
+  for (const b of $$('#hist-range button')) b.classList.toggle('active', b.dataset.r === ui.hist.range);
+  $('#hist-kind').value = ui.hist.kind; $('#hist-events').checked = ui.hist.events;
+  $('#hourly-days').value = String(ui.hourly.days); $('#hourly-weekday').checked = ui.hourly.weekday;
+}
+async function loadHistory() {
+  const q = new URLSearchParams({ range: ui.hist.range, kind: ui.hist.kind });
+  if (histEnd) q.set('end', histEnd);
+  try {
+    const r = await fetch('/api/history?' + q);
+    hist = await r.json();
+    if (!r.ok) { toast(hist.error || 'Verlauf konnte nicht geladen werden', 'err'); hist = null; return; }
+  } catch (e) { return; }
+  const from = new Date(hist.start * 1000), to = new Date(hist.end * 1000);
+  $('#hist-label').textContent = ui.hist.range === 'hour' ? `${fmtDay.format(from)} ${fmtHM.format(from)}–${fmtHM.format(to)}`
+    : `${fmtDay.format(from)} ${fmtHM.format(from)} – ${fmtDay.format(to)} ${fmtHM.format(to)}`;
+  $('#hist-next').disabled = !histEnd;
+  buildHistImage();
+  drawHistory();
+  const notes = [];
+  if (!hist.minutes) notes.push('Für diesen Zeitraum liegen keine Daten vor.');
+  else notes.push(`${hist.minutes} Minuten mit Daten · Zeile = ${hist.bucket_s >= 60 ? hist.bucket_s / 60 + ' min' : hist.bucket_s + ' s'} · ${hist.events.length} Ereignisse`);
+  if (hist.skipped_minutes) notes.push(`${hist.skipped_minutes} Minuten mit anderem Frequenzraster ausgeblendet`);
+  notes.push('neueste Zeit oben');
+  $('#hist-note').textContent = notes.join(' · ');
+  clearTimeout(histTimer);
+  if (!histEnd) histTimer = setTimeout(() => { if (ui.tab === 'history') loadHistory(); }, 60000);
+}
+function buildHistImage() {
+  if (!hist || !hist.axis) return;
+  const n = hist.axis.num_bins, rows = hist.rows;
+  const raw = Uint8Array.from(atob(hist.data), c => c.charCodeAt(0));
+  // Farbbereich aus den vorhandenen Werten (5. bis 99,5. Perzentil)
+  const vals = raw.filter(v => v > 0).sort();
+  let lo = 1, hi = 255;
+  if (vals.length) { lo = vals[Math.floor(vals.length * 0.05)]; hi = Math.max(lo + 20, vals[Math.min(vals.length - 1, Math.floor(vals.length * 0.995))]); }
+  histRange = [lo / 2 - 127.5, hi / 2 - 127.5];
+  histOff.width = n; histOff.height = rows;
+  const ctx = histOff.getContext('2d'), img = ctx.createImageData(n, rows), d = img.data;
+  const name = display.waterfall_colormap || 'turbo';
+  const histLut = name === lutName ? lut : buildLut(name);
+  for (let r = 0; r < rows; r++) {
+    const src = (rows - 1 - r) * n; // neueste Zeile oben
+    for (let i = 0; i < n; i++) {
+      const v = raw[src + i], o = (r * n + i) * 4;
+      if (!v) { d[o + 3] = 0; continue; }
+      let k = Math.round((v - lo) / (hi - lo) * 255); k = k < 0 ? 0 : k > 255 ? 255 : k;
+      d[o] = histLut[k * 4]; d[o + 1] = histLut[k * 4 + 1]; d[o + 2] = histLut[k * 4 + 2]; d[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+function histGeom(W, H) { return { pl: 58, pr: W - 10, pt: 4, pb: H - 22 }; }
+function drawHistory() {
+  const cv = $('#hist');
+  const [ctx, W, H] = fitCanvas(cv);
+  ctx.fillStyle = C['plot-bg']; ctx.fillRect(0, 0, W, H);
+  if (!hist || !hist.axis) {
+    ctx.fillStyle = C.muted; ctx.font = '13px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Keine Daten', W / 2, H / 2); return;
+  }
+  const { pl, pr, pt, pb } = histGeom(W, H), pw = pr - pl, ph = pb - pt;
+  const a = hist.axis, f0 = a.start_hz / 1e6, f1 = (a.start_hz + a.num_bins * a.bin_width_hz) / 1e6;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(histOff, pl, pt, pw, ph);
+  const X = f => pl + (f - f0) / (f1 - f0) * pw, Y = t => pt + (hist.end - t) / (hist.end - hist.start) * ph;
+  ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = C.axis; ctx.strokeStyle = C.grid;
+  // Frequenzachse
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const st = niceStep(f1 - f0, pw, 70);
+  for (let f = Math.ceil(f0 / st) * st; f <= f1 + 1e-9; f += st) ctx.fillText(nf(f, 0), X(f), pb + 5);
+  ctx.textAlign = 'right'; ctx.fillText('MHz', pl - 20, pb + 5);
+  // Zeitachse
+  ctx.textBaseline = 'middle';
+  const span = hist.end - hist.start;
+  const tStep = [300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400].find(s => ph / (span / s) >= 40) || 86400;
+  const tzOff = -new Date(hist.end * 1000).getTimezoneOffset() * 60; // Raster an lokaler Zeit ausrichten
+  for (let t = Math.floor((hist.end + tzOff) / tStep) * tStep - tzOff; t > hist.start; t -= tStep) {
+    const y = Y(t), d = new Date(t * 1000);
+    const lab = tStep >= 86400 || (ui.hist.range === 'week' && fmtHM.format(d) === '00:00') ? fmtDay.format(d) : fmtHM.format(d);
+    ctx.fillText(lab, pl - 5, y);
+    ctx.globalAlpha = 0.25; ctx.beginPath(); ctx.moveTo(pl, Math.round(y) + .5); ctx.lineTo(pr, Math.round(y) + .5); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  // Ereignisse markieren
+  if (ui.hist.events) {
+    // kontrastreich: dunkle Kontur, heller Rahmen, Beschriftung
+    for (const ev of hist.events) {
+      const x0 = X(ev.f_low_mhz), x1 = Math.max(X(ev.f_high_mhz), x0 + 4);
+      const y0 = Math.max(pt, Y(ev.end || ev.last_seen || ev.start)), y1 = Math.min(pb, Math.max(Y(ev.start), y0 + 4));
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      if (x1 - x0 > 24) {
+        const lab = '#' + ev.id;
+        ctx.font = 'bold 10px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+        const w = ctx.measureText(lab).width + 6;
+        ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(x0, y0 - 13, w, 13);
+        ctx.fillStyle = '#ffffff'; ctx.fillText(lab, x0 + 3, y0 - 1);
+        ctx.font = '11px system-ui, sans-serif';
+      }
+    }
+    ctx.lineWidth = 1;
+  }
+  ctx.strokeStyle = C.border; ctx.lineWidth = 1; ctx.strokeRect(pl + .5, pt + .5, pw, ph);
+}
+function histAt(x, y) {
+  const cv = $('#hist'), r = cv.getBoundingClientRect(), { pl, pr, pt, pb } = histGeom(r.width, r.height);
+  if (!hist || !hist.axis || x < pl || x > pr || y < pt || y > pb) return null;
+  const a = hist.axis, f0 = a.start_hz / 1e6, f1 = (a.start_hz + a.num_bins * a.bin_width_hz) / 1e6;
+  const f = f0 + (x - pl) / (pr - pl) * (f1 - f0), t = hist.end - (y - pt) / (pb - pt) * (hist.end - hist.start);
+  return { f, t };
+}
+$('#hist').addEventListener('pointermove', e => {
+  const p = histAt(e.offsetX, e.offsetY), box = $('#hist-info');
+  if (!p) { box.style.display = 'none'; return; }
+  const a = hist.axis, i = Math.floor((p.f * 1e6 - a.start_hz) / a.bin_width_hz);
+  const row = Math.floor((p.t - hist.start) / hist.bucket_s);
+  const raw = hist._raw || (hist._raw = Uint8Array.from(atob(hist.data), c => c.charCodeAt(0)));
+  const v = raw[row * a.num_bins + i];
+  const ev = ui.hist.events && hist.events.find(ev => p.f >= ev.f_low_mhz - 0.3 && p.f <= ev.f_high_mhz + 0.3 && p.t >= ev.start - hist.bucket_s && p.t <= (ev.end || ev.last_seen) + hist.bucket_s);
+  box.innerHTML = `<b>${nf(p.f, 2)} MHz</b> · ${fmtDateTime.format(new Date(p.t * 1000))} · ${v ? nf(v / 2 - 127.5 + calOff()) + ' dB' : 'keine Daten'}` +
+    (ev ? `<br><span style="color:var(--event)">Ereignis #${ev.id}: ${nf(ev.f_center_mhz, 2)} MHz, ${fmtDur(ev.duration_s)} – klicken für Details</span>` : '');
+  box.style.display = 'block';
+  $('#hist').style.cursor = ev ? 'pointer' : 'crosshair';
+});
+$('#hist').addEventListener('pointerleave', () => { $('#hist-info').style.display = 'none'; });
+$('#hist').addEventListener('click', e => {
+  const p = histAt(e.offsetX, e.offsetY);
+  if (!p || !ui.hist.events) return;
+  const ev = hist.events.find(ev => p.f >= ev.f_low_mhz - 0.3 && p.f <= ev.f_high_mhz + 0.3 && p.t >= ev.start - hist.bucket_s && p.t <= (ev.end || ev.last_seen) + hist.bucket_s);
+  if (ev) { showTab('events'); showEvent(ev.id); }
+});
+for (const b of $$('#hist-range button')) b.onclick = () => { ui.hist.range = b.dataset.r; histEnd = null; histUiSync(); saveUi(); loadHistory(); };
+$('#hist-prev').onclick = () => { histEnd = (histEnd || Date.now() / 1000) - HIST_SPAN[ui.hist.range]; loadHistory(); };
+$('#hist-next').onclick = () => { const e = (histEnd || 0) + HIST_SPAN[ui.hist.range]; histEnd = e >= Date.now() / 1000 ? null : e; loadHistory(); };
+$('#hist-now').onclick = () => { histEnd = null; loadHistory(); };
+$('#hist-kind').onchange = e => { ui.hist.kind = e.target.value; saveUi(); loadHistory(); };
+$('#hist-events').onchange = e => { ui.hist.events = e.target.checked; saveUi(); drawHistory(); };
+new ResizeObserver(() => { if (ui.tab === 'history') drawHistory(); }).observe($('#hist-wrap'));
+
+/* ---------------- Tageszeit-Histogramm ---------------- */
+let hourly = null;
+const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+async function loadHourly() {
+  const q = evFilterParams(); q.delete('from'); q.delete('to'); q.set('days', ui.hourly.days);
+  try { hourly = await (await fetch('/api/stats/hourly?' + q)).json(); } catch (e) { return; }
+  $('#hourly-note').textContent = `${hourly.total.toLocaleString('de-DE')} Ereignisse in den letzten ${hourly.days} Tagen · Stunde nach Ortszeit (${TZ}), gezählt nach Beginn`;
+  drawHourly();
+}
+function drawHourly() {
+  const cv = $('#hourly');
+  const [ctx, W, H] = fitCanvas(cv);
+  ctx.fillStyle = C['plot-bg']; ctx.fillRect(0, 0, W, H);
+  if (!hourly) return;
+  ctx.font = '11px system-ui, sans-serif';
+  const pl = 34, pr = W - 8, pt = 10, pb = H - 20, pw = pr - pl, ph = pb - pt, cw = pw / 24;
+  ctx.fillStyle = C.axis; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let h = 0; h < 24; h++) if (cw > 18 || h % 2 === 0) ctx.fillText(String(h), pl + (h + 0.5) * cw, pb + 5);
+  if (ui.hourly.weekday) {
+    const m = hourly.weekday_hours, max = Math.max(1, ...m.flat()), rh = ph / 7;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (let d = 0; d < 7; d++) {
+      ctx.fillStyle = C.axis; ctx.fillText(WEEKDAYS[d], pl - 6, pt + (d + 0.5) * rh);
+      for (let h = 0; h < 24; h++) {
+        const v = m[d][h];
+        ctx.fillStyle = C.avg; ctx.globalAlpha = v ? 0.15 + 0.85 * v / max : 0.04;
+        ctx.fillRect(pl + h * cw + 1, pt + d * rh + 1, cw - 2, rh - 2);
+        ctx.globalAlpha = 1;
+        if (v && cw > 16 && rh > 13) { ctx.fillStyle = v / max > 0.55 ? C['plot-bg'] : C.text; ctx.textAlign = 'center'; ctx.fillText(String(v), pl + (h + 0.5) * cw, pt + (d + 0.5) * rh); ctx.textAlign = 'right'; }
+      }
+    }
+  } else {
+    const hrs = hourly.hours, max = Math.max(1, ...hrs);
+    const step = niceStep(max, ph, 30);
+    ctx.strokeStyle = C.grid; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (let v = 0; v <= max + 1e-9; v += step) {
+      const y = Math.round(pb - v / max * ph) + .5;
+      ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(pr, y); ctx.stroke(); ctx.fillStyle = C.axis; ctx.fillText(String(v), pl - 5, y);
+    }
+    for (let h = 0; h < 24; h++) {
+      const bh = hrs[h] / max * ph;
+      ctx.fillStyle = C.avg; ctx.fillRect(pl + h * cw + 2, pb - bh, cw - 4, bh);
+      if (hrs[h] && cw > 16) { ctx.fillStyle = C.text; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(String(hrs[h]), pl + (h + 0.5) * cw, pb - bh - 2); }
+    }
+  }
+}
+$('#hourly').addEventListener('pointermove', e => {
+  const box = $('#hourly-info'), cv = $('#hourly'), W = cv.getBoundingClientRect().width, H = cv.getBoundingClientRect().height;
+  const pl = 34, pw = W - 8 - pl, h = Math.floor((e.offsetX - pl) / (pw / 24));
+  if (!hourly || h < 0 || h > 23) { box.style.display = 'none'; return; }
+  let txt = `${h}:00–${h}:59 Uhr: <b>${hourly.hours[h]}</b> Ereignisse`;
+  if (ui.hourly.weekday) { const d = Math.floor((e.offsetY - 10) / ((H - 30) / 7)); if (d >= 0 && d < 7) txt = `${WEEKDAYS[d]} ${h}:00–${h}:59 Uhr: <b>${hourly.weekday_hours[d][h]}</b> Ereignisse`; }
+  box.innerHTML = txt; box.style.display = 'block';
+});
+$('#hourly').addEventListener('pointerleave', () => { $('#hourly-info').style.display = 'none'; });
+$('#hourly-days').onchange = e => { ui.hourly.days = Number(e.target.value); saveUi(); loadHourly(); };
+$('#hourly-weekday').onchange = e => { ui.hourly.weekday = e.target.checked; saveUi(); drawHourly(); };
+new ResizeObserver(() => { if (ui.tab === 'history') drawHourly(); }).observe($('#hourly-wrap'));
+
 /* ---------------- Zeichenschleife ---------------- */
 function frame() {
   if (ui.tab === 'live') {
@@ -1477,6 +1832,8 @@ new ResizeObserver(() => { dirtyWf = true; }).observe($('#wf-wrap'));
 $('#version').textContent = VERSION;
 applyTheme();
 applyYInputs();
+applyEvFilterUi();
+histUiSync();
 showTab(ui.tab in { live: 1, events: 1, history: 1, settings: 1 } ? ui.tab : 'live');
 loadPlans();
 connect();

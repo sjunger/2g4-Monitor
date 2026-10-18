@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: Version 0.3.0. Abschnitte, die erst später umgesetzt werden, sind markiert.
+Stand: Version 0.4.0. Abschnitte, die erst später umgesetzt werden, sind markiert.
 
 ## Überblick
 
@@ -13,7 +13,7 @@ Stand: Version 0.3.0. Abschnitte, die erst später umgesetzt werden, sind markie
               │  Engine / Verteiler    │
               └─┬─────────┬─────────┬──┘
                 │         │         │
-     Live (WebSocket)  Überwachung  Speicher (SQLite, Minutenverdichtung)  [0.4]
+     Live (WebSocket)  Überwachung  Speicher (SQLite: Ereignisse, Minutenverdichtung)
                           │  Grundlinie (Lernphase, Perzentil), Ausschlussbereiche
                    Detektoren (Plugin)  →  Ereignisse  →  Klassifizierer (Plugin, Stufe 3)
 ```
@@ -41,6 +41,10 @@ Stand: Version 0.3.0. Abschnitte, die erst später umgesetzt werden, sind markie
 | `monitor.py` | Überwachung: Grundlinie, Detektoren, Klassifizierer, Ausschlüsse, Ereignisliste |
 | `detectors/base.py` | Plugin‑Schnittstellen `Detector`, `Classifier`, Datentyp `Event`, Registry |
 | `detectors/threshold.py` | Schwellwert‑Detektor (Stufe 2) |
+| `storage/db.py` | SQLite: Schema, Migrationen, Ereignisse, Historie, Aufbewahrung |
+| `storage/history.py` | Minutenverdichtung, Rohdaten‑Ringpuffer |
+| `storage/__init__.py` | Speicherdienst: gebündeltes Schreiben, Abfragen, Heatmap, Histogramm, CSV |
+| `timeutil.py` | Umrechnung UTC ↔ Europe/Berlin |
 | `engine.py` | Verteiler: Mittelwert, Spitzen je Bild, Wasserfallpuffer, Clients, Konfigurationsänderungen |
 | `web/server.py` | aiohttp: Oberfläche, REST‑API, WebSocket, Sicherheitsheader |
 | `web/static/index.html` | die gesamte Oberfläche (HTML, CSS, JS, SVG inline) |
@@ -86,6 +90,37 @@ Abschnitt bei `f_min`. Der `SweepAssembler`
 4. verwirft unvollständige Durchläufe (verlorene Zeile, Start mitten im Durchlauf), statt
    Teile verschiedener Durchläufe zu mischen,
 5. schneidet Werte außerhalb des gewünschten Bereichs ab.
+
+## Speicherung
+
+`StorageService` hängt wie die Überwachung als `sweep_handler` an der Engine und
+bekommt zusätzlich alle Ereignis‑Änderungen.
+
+- **Schreiben:** Alle Schreibvorgänge laufen nacheinander über eine Warteschlange in einem
+  Hintergrund‑Thread (`asyncio.to_thread`), damit die Ereignisschleife nicht blockiert.
+  Historie‑Minuten werden gesammelt und alle `history_flush_s` in einer Transaktion
+  geschrieben. Ereignisse werden bei `started`/`ended` gespeichert, bei `updated` höchstens
+  einmal pro Minute nur `last_seen` aktualisiert, bei `merged` wieder gelöscht.
+- **Ereignisnummern** vergibt der Detektor. Beim Start wird der Zähler auf die höchste
+  Nummer in der Datenbank + 1 gesetzt (`set_next_event_id`), so stimmen Live‑Anzeige und
+  Datenbank überein.
+- **Abfragen** warten zuerst, bis die Schreibwarteschlange leer ist. Der Verlauf ergänzt
+  noch nicht geschriebene und die laufende Minute aus dem Arbeitsspeicher.
+- **Schema und Migration:** `PRAGMA user_version` ist die Schemaversion. Für eine
+  Änderung wird in `storage/db.py` ein neuer Eintrag in `MIGRATIONS` angehängt
+  (bestehende nie ändern) und `SCHEMA_VERSION` erhöht, zum Beispiel:
+
+  ```python
+  MIGRATIONS[2] = ["ALTER TABLE events ADD COLUMN notiz TEXT"]
+  SCHEMA_VERSION = 2
+  ```
+
+  Beim Öffnen werden fehlende Migrationen in einer Transaktion angewendet. Eine Datenbank
+  aus einer *neueren* Version wird abgelehnt, statt sie zu beschädigen.
+
+Tabellen: `events` (eine Zeile je Ereignis, Schnappschuss als float16‑Blöcke) und
+`history` (eine Zeile je Minute: Raster, Anzahl Sweeps, Maximum und Mittelwert als
+uint8‑Blöcke mit q = (dB + 127,5)·2, 0 = keine Daten).
 
 ## Erweiterungspunkt 1: Quelle
 

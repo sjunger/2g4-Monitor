@@ -33,6 +33,7 @@ from .config import Config
 from .detectors import Event
 from .model import FrequencyAxis, SourceStatus, Sweep, SweepSettings
 from .monitor import Monitor
+from .storage import StorageService
 from .sources import SweepSource, create_source
 from .sources.simulator import INTERFERER_TYPES, SimulatorSource
 
@@ -137,11 +138,14 @@ class Engine:
         self.monitor = Monitor(cfg, SweepSettings.from_config(cfg["sweep"]).gain_key,
                                on_event=self._on_event, on_baseline=self._on_baseline,
                                on_notice=lambda text, level: self.notice(text, level))
+        self.storage = StorageService(cfg)
+        self.sweep_handlers.append(self.storage.on_sweep)
         self.sweep_handlers.append(self.monitor.on_sweep)
 
     # --- Lebenszyklus ---------------------------------------------------------
 
     async def start(self) -> None:
+        await self.storage.start()
         self._start_source()
         self._tasks = [
             asyncio.create_task(self._frame_ticker(), name="frame-ticker"),
@@ -150,7 +154,8 @@ class Engine:
 
     async def stop(self) -> None:
         await self._stop_source()
-        self.monitor.stop()
+        self.monitor.stop()          # beendet laufende Ereignisse -> werden noch gespeichert
+        await self.storage.stop()
         for t in self._tasks:
             t.cancel()
         for t in self._tasks:
@@ -262,6 +267,7 @@ class Engine:
     # --- Rückmeldungen der Überwachung ---------------------------------------------------
 
     def _on_event(self, kind: str, event: Event) -> None:
+        self.storage.on_event(kind, event)
         self.broadcast_json({"type": "event", "action": kind, "event": event.to_dict()})
 
     def _on_baseline(self, levels: np.ndarray) -> None:
@@ -331,6 +337,7 @@ class Engine:
         old_wf_minutes = self.cfg["display"]["waterfall_minutes"]
         old_web = dict(self.cfg["web"])
         old_monitor = copy.deepcopy(self.cfg["monitor"])
+        old_storage = dict(self.cfg["storage"])
 
         self.cfg.update(changes)
         if self.cfg.path:
@@ -364,6 +371,10 @@ class Engine:
         if self.cfg["display"]["waterfall_minutes"] != old_wf_minutes and self.axis is not None:
             self._reset_axis(self.axis)
             notes.append("Wasserfall-Zeitraum geändert, Verlauf wurde geleert.")
+        if self.cfg["storage"] != old_storage:
+            self.storage.apply_config()
+            if self.cfg["storage"]["data_dir"] != old_storage["data_dir"]:
+                notes.append("Neues Datenverzeichnis wird erst nach einem Neustart verwendet.")
         if self.cfg["web"] != old_web:
             notes.append("Netzwerkeinstellungen werden erst nach einem Neustart wirksam.")
 

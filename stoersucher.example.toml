@@ -63,6 +63,9 @@ api_token = ""
 [storage]
 data_dir = "data"
 retention_days = 30
+history_flush_s = 300
+raw_buffer_minutes = 0.0
+raw_buffer_sps = 10.0
 
 [logging]
 level = "INFO"

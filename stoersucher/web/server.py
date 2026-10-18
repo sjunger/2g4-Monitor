@@ -7,9 +7,17 @@ REST-API:
     PUT  /api/config         Änderungen übernehmen, z. B. {"sweep": {"lna_gain_db": 24}}
     GET  /api/channelplans   Kanalraster
     POST /api/simulator      Störer im Simulator umschalten {"interferer": "microwave"}
-    GET  /api/events         Ereignisse (neueste zuerst, ?limit=200), ohne Schnappschuss
+    GET  /api/events         Ereignisse aus der Datenbank: {total, events}; Filter (alle optional):
+                             from, to (Unix-Zeit), f_min, f_max (MHz), min_duration (s), min_peak (dB),
+                             sort (start|duration_s|f_center_mhz|bandwidth_mhz|peak_db|…), dir (asc|desc),
+                             limit, offset
+    GET  /api/events.csv     dieselben Filter als CSV (Semikolon, Dezimalkomma)
     GET  /api/events/{id}    ein Ereignis mit Spektrum-Schnappschuss
     POST /api/monitor/relearn  Grundlinie neu lernen
+    GET  /api/history        Heatmap: range (hour|day|week), end (Unix-Zeit), kind (max|mean)
+    GET  /api/stats/hourly   Ereignisse je Tagesstunde: days, Filter wie /api/events
+    GET  /api/storage        Datenbank-Statistik
+    GET  /api/raw.txt        Rohdaten-Ringpuffer im Format von hackrf_sweep
 WebSocket:
     GET  /ws                 Live-Daten (JSON-Text und Binärrahmen, siehe engine.py)
 """
@@ -19,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import logging
+import time
 from pathlib import Path
 
 from aiohttp import WSMsgType, web
@@ -147,13 +156,50 @@ async def api_simulator(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "interferer": engine.cfg["simulator"]["interferer"]})
 
 
+_FILTER_PARAMS = {"from": "t_from", "to": "t_to", "f_min": "f_min_mhz", "f_max": "f_max_mhz",
+                  "min_duration": "min_duration_s", "min_peak": "min_peak_db"}
+
+
+def _filters(request: web.Request) -> dict:
+    out = {}
+    for param, key in _FILTER_PARAMS.items():
+        v = request.query.get(param, "").strip().replace(",", ".")
+        if v:
+            try:
+                out[key] = float(v)
+            except ValueError:
+                raise web.HTTPBadRequest(reason=f"Ungültiger Wert für {param}: {v}") from None
+    return out
+
+
+def _int_param(request: web.Request, name: str, default: int, lo: int, hi: int) -> int:
+    try:
+        return max(lo, min(hi, int(request.query.get(name, default))))
+    except ValueError:
+        raise web.HTTPBadRequest(reason=f"{name} muss eine Zahl sein") from None
+
+
 async def api_events(request: web.Request) -> web.Response:
     engine = request.app[ENGINE_KEY]
-    try:
-        limit = max(1, min(1000, int(request.query.get("limit", "200"))))
-    except ValueError:
-        return web.json_response({"error": "limit muss eine Zahl sein"}, status=400)
-    return web.json_response([e.to_dict() for e in engine.monitor.list_events(limit)])
+    filters = _filters(request)
+    limit = _int_param(request, "limit", 200, 1, 5000)
+    offset = _int_param(request, "offset", 0, 0, 10_000_000)
+    sort = request.query.get("sort", "start")
+    desc = request.query.get("dir", "desc") != "asc"
+    total, events = await engine.storage.query_events(filters, sort, desc, limit, offset)
+    active = engine.monitor.active
+    # laufende Ereignisse mit aktuellen Werten aus dem Speicher statt dem Stand beim Beginn
+    data = [active[e.id].to_dict() if e.id in active else e.to_dict() for e in events]
+    return web.json_response({"total": total, "offset": offset, "events": data})
+
+
+async def api_events_csv(request: web.Request) -> web.Response:
+    engine = request.app[ENGINE_KEY]
+    text = await engine.storage.events_csv(_filters(request), request.query.get("sort", "start"),
+                                           request.query.get("dir", "asc") == "desc")
+    name = time.strftime("stoersucher_ereignisse_%Y%m%d_%H%M.csv")
+    return web.Response(text=text, content_type="text/csv", charset="utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 async def api_event(request: web.Request) -> web.Response:
@@ -162,10 +208,47 @@ async def api_event(request: web.Request) -> web.Response:
         event_id = int(request.match_info["id"])
     except ValueError:
         return web.json_response({"error": "Ungültige Ereignis-Nummer"}, status=400)
-    ev = engine.monitor.get_event(event_id)
+    ev = engine.monitor.active.get(event_id) or await engine.storage.get_event(event_id)
     if ev is None:
         return web.json_response({"error": "Ereignis nicht gefunden"}, status=404)
     return web.json_response(ev.to_dict(snapshot=True))
+
+
+async def api_history(request: web.Request) -> web.Response:
+    engine = request.app[ENGINE_KEY]
+    range_name = request.query.get("range", "day")
+    if range_name not in ("hour", "day", "week"):
+        return web.json_response({"error": "range muss hour, day oder week sein"}, status=400)
+    kind = request.query.get("kind", "max")
+    if kind not in ("max", "mean"):
+        return web.json_response({"error": "kind muss max oder mean sein"}, status=400)
+    end = request.query.get("end")
+    try:
+        end_ts = float(end) if end else None
+    except ValueError:
+        return web.json_response({"error": "end muss eine Unix-Zeit sein"}, status=400)
+    return web.json_response(await engine.storage.history(range_name, end_ts, kind))
+
+
+async def api_hourly(request: web.Request) -> web.Response:
+    engine = request.app[ENGINE_KEY]
+    days = _int_param(request, "days", 30, 1, 3650)
+    return web.json_response(await engine.storage.hourly(days, _filters(request)))
+
+
+async def api_storage(request: web.Request) -> web.Response:
+    return web.json_response(await request.app[ENGINE_KEY].storage.stats())
+
+
+async def api_raw(request: web.Request) -> web.Response:
+    storage = request.app[ENGINE_KEY].storage
+    if storage.raw is None:
+        return web.json_response({"error": "Rohdaten-Ringpuffer ist ausgeschaltet "
+                                           "(Einstellungen → Speicherung)"}, status=404)
+    text = await asyncio.to_thread(storage.raw_export)
+    name = time.strftime("stoersucher_roh_%Y%m%d_%H%M.txt")
+    return web.Response(text=text, content_type="text/plain",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 async def api_relearn(request: web.Request) -> web.Response:
@@ -223,8 +306,13 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_get("/api/channelplans", api_channelplans)
     app.router.add_post("/api/simulator", api_simulator)
     app.router.add_get("/api/events", api_events)
+    app.router.add_get("/api/events.csv", api_events_csv)
     app.router.add_get("/api/events/{id}", api_event)
     app.router.add_post("/api/monitor/relearn", api_relearn)
+    app.router.add_get("/api/history", api_history)
+    app.router.add_get("/api/stats/hourly", api_hourly)
+    app.router.add_get("/api/storage", api_storage)
+    app.router.add_get("/api/raw.txt", api_raw)
     app.router.add_get("/ws", websocket)
 
     async def on_startup(app: web.Application) -> None:
