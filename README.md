@@ -3,7 +3,7 @@
 Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑ISM‑Band**
 (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als Empfänger.
 
-> **Version 1.1.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.1.1** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
@@ -122,8 +122,8 @@ HackRF anstecken und starten:
 
 Dann im Browser öffnen: <http://localhost:8240/>. Die Software arbeitet standardmäßig mit
 dem **HackRF**. Fehlt das Gerät, zeigt die Oberfläche das an und verbindet automatisch,
-sobald es angesteckt wird. Beenden mit Strg+C oder in der Oberfläche unter
-*Einstellungen → System → Programm beenden*.
+sobald es angesteckt wird. Beenden mit dem roten Ein/Aus‑Symbol ⏻ oben rechts in der
+Oberfläche (oder Strg+C im Terminal).
 
 ### Start per Doppelklick (macOS)
 

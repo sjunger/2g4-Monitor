@@ -76,6 +76,10 @@ header.top {
   width: 34px; height: 34px; display: grid; place-items: center; cursor: pointer; flex: none;
 }
 .icon-btn svg { width: 18px; height: 18px; }
+#power-btn { color: var(--err); }
+#power-btn:hover { border-color: var(--err); }
+.btn.danger { color: var(--err); border-color: color-mix(in srgb, var(--err) 50%, var(--border)); }
+.btn.danger:hover { border-color: var(--err); }
 
 nav.tabs { display: flex; gap: 4px; padding: 8px 16px 0; background: var(--bg); }
 nav.tabs button {
@@ -246,6 +250,9 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
     <span class="chip" title="Dauerüberwachung"><i class="dot" id="st-mon-dot"></i>Überwachung <b id="st-mon">–</b></span>
     <span class="chip" title="Lernphase der Grundlinie" id="st-learn-chip">Lernphase <b id="st-learn">–</b></span>
   </div>
+  <button class="icon-btn" id="power-btn" title="Programm beenden" aria-label="Programm beenden" style="display:none">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>
+  </button>
   <button class="icon-btn" id="logout-btn" title="Abmelden" aria-label="Abmelden" style="display:none">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
   </button>
@@ -538,7 +545,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
           <dl class="kv" id="sysinfo"></dl>
           <div class="actions">
             <button type="button" class="btn" id="cookie-revoke">Cookie löschen / Einwilligung widerrufen</button>
-            <button type="button" class="btn" id="shutdown-btn" style="display:none">Programm beenden</button>
+            <button type="button" class="btn danger" id="shutdown-btn" style="display:none">⏻ Programm beenden</button>
           </div>
         </fieldset>
       </div>
@@ -790,6 +797,10 @@ function connect() {
 function onJson(m) {
   switch (m.type) {
     case 'hello':
+      if (m.version !== VERSION) {   // Server wurde aktualisiert: Seite mit neuem Stand laden
+        location.reload();
+        return;
+      }
       display = m.display; sourceType = m.source_type;
       if (m.monitor) monitorCfg = m.monitor;
       for (const ev of m.active_events || []) events.set(ev.id, ev);
@@ -1561,14 +1572,16 @@ $('#token-remove').onclick = async () => {
   if (await authCall('DELETE', '/api/auth/token')) { toast('Token widerrufen.'); $('#token-box').innerHTML = ''; renderNetInfo(); }
 };
 let shuttingDown = false;
-$('#shutdown-btn').onclick = async () => {
+async function shutdownProgram() {
   if (!confirm('Programm beenden? Die Überwachung stoppt, bis es wieder gestartet wird.')) return;
   if (await authCall('POST', '/api/shutdown')) {
     shuttingDown = true;
     document.body.innerHTML = `<div style="display:grid;place-items:center;min-height:100vh;padding:16px;text-align:center">
       <div><h2>Störsucher beendet</h2><p style="color:var(--muted)">Zum erneuten Start das Symbol „Störsucher“ doppelklicken.</p></div></div>`;
   }
-};
+}
+$('#shutdown-btn').onclick = shutdownProgram;
+$('#power-btn').onclick = shutdownProgram;
 $('#restart-btn').onclick = async () => {
   if (!confirm('Programm jetzt neu starten? Die Verbindung wird kurz unterbrochen.')) return;
   if (await authCall('POST', '/api/restart')) toast('Programm startet neu …', 'warn', 8000);
@@ -1591,7 +1604,9 @@ async function loadStorageInfo() {
   } catch (e) { /* ignorieren */ }
 }
 function updateSysinfo() {
-  $('#shutdown-btn').style.display = lastStatus && !lastStatus.service_managed ? '' : 'none';
+  const canStop = lastStatus && !lastStatus.service_managed;
+  $('#shutdown-btn').style.display = canStop ? '' : 'none';
+  $('#power-btn').style.display = canStop ? '' : 'none';
   const st = lastStatus && lastStatus.source;
   const rows = [
     ['Version', VERSION],

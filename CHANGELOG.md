@@ -6,6 +6,17 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.1.1] – 2026-10-18
+
+### Geändert
+- „Programm beenden“ ist jetzt auf jedem Reiter erreichbar: rotes Ein/Aus-Symbol ⏻ im
+  Kopfbereich; die Schaltfläche unter *Einstellungen → System* ist deutlicher gestaltet.
+
+### Behoben
+- Eine nach einem Programm-Update noch offene Seite zeigte den alten Stand (z. B. ohne
+  neue Schaltflächen). Die Oberfläche lädt sich jetzt automatisch neu, wenn der Server
+  eine andere Version meldet.
+
 ## [1.1.0] – 2026-10-18
 
 ### Hinzugefügt
@@ -239,6 +250,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.1.1]: ./
 [1.1.0]: ./
 [1.0.0]: ./
 [0.5.0]: ./
