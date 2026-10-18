@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+
+# Laufzeitdaten
+/data/
+/logs/
+*.db
+*.db-wal
+*.db-shm
+/stoersucher.toml
+
+# Editor / System
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,55 @@
+# Konfiguration Störsucher 2,4 GHz
+# Wird auch von der Oberfläche geschrieben.
+
+config_version = 1
+
+[source]
+type = "simulator"
+hackrf_sweep_path = "hackrf_sweep"
+serial = ""
+replay_file = ""
+replay_speed = 1.0
+replay_loop = true
+
+[sweep]
+freq_min_mhz = 2400
+freq_max_mhz = 2500
+bin_width_hz = 250000
+lna_gain_db = 16
+vga_gain_db = 20
+amp_enable = false
+watchdog_s = 5.0
+
+[simulator]
+sweeps_per_second = 20.0
+noise_floor_db = -75.0
+wifi_channels = [1, 6, 11]
+bluetooth = true
+interferer = ""
+carrier_freq_mhz = 2437.5
+interferer_on_s = 0.0
+interferer_off_s = 0.0
+seed = 0
+
+[display]
+calibration_offset_db = 0.0
+averaging = 0.1
+waterfall_minutes = 5
+waterfall_colormap = "turbo"
+
+[web]
+host = "127.0.0.1"
+port = 8240
+password = ""
+api_token = ""
+
+[storage]
+data_dir = "data"
+retention_days = 30
+
+[logging]
+level = "INFO"
+dir = "logs"
+max_bytes = 5000000
+backup_count = 5
+format = "text"

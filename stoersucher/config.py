@@ -1,0 +1,265 @@
+"""Konfiguration: TOML laden, mit Standardwerten ergänzen, validieren und speichern.
+
+Die Konfigurationsdatei trägt ein Versionsfeld (``config_version``). Fehlende Werte
+werden mit Standardwerten ergänzt, unbekannte Werte verworfen – beides wird protokolliert.
+Gespeichert wird mit einem kleinen eigenen TOML-Schreiber, da ``tomllib`` nur lesen kann.
+"""
+
+from __future__ import annotations
+
+import copy
+import logging
+import os
+import tomllib
+from pathlib import Path
+from typing import Any
+
+log = logging.getLogger(__name__)
+
+CONFIG_VERSION = 1
+
+# Standardwerte. Struktur: Abschnitt -> Schlüssel -> Wert.
+DEFAULTS: dict[str, dict[str, Any]] = {
+    "source": {
+        # "hackrf" | "simulator" | "replay"
+        "type": "simulator",
+        # Pfad zu hackrf_sweep (unter Windows z. B. "C:/hackrf/bin/hackrf_sweep.exe")
+        "hackrf_sweep_path": "hackrf_sweep",
+        # Optional: Seriennummer, falls mehrere HackRF angeschlossen sind
+        "serial": "",
+        "replay_file": "",
+        # Abspielgeschwindigkeit: 1.0 = Echtzeit, 0 = so schnell wie möglich
+        "replay_speed": 1.0,
+        "replay_loop": True,
+    },
+    "sweep": {
+        "freq_min_mhz": 2400,
+        "freq_max_mhz": 2500,
+        # Gewünschte Bin-Breite. hackrf_sweep rundet auf 20 MHz / FFT-Größe.
+        "bin_width_hz": 250000,
+        "lna_gain_db": 16,  # 0–40, 8-dB-Schritte
+        "vga_gain_db": 20,  # 0–62, 2-dB-Schritte
+        # Vorverstärker: Standard aus. Maximale Eingangsleistung ca. -5 dBm!
+        "amp_enable": False,
+        # Watchdog: so lange ohne Daten gilt die Quelle als hängend
+        "watchdog_s": 5.0,
+    },
+    "simulator": {
+        "sweeps_per_second": 20.0,
+        "noise_floor_db": -75.0,
+        "wifi_channels": [1, 6, 11],
+        "bluetooth": True,
+        # "" | "microwave" | "carrier" | "wideband"
+        "interferer": "",
+        "carrier_freq_mhz": 2437.5,
+        # Störer zeitweise: an/aus in Sekunden (beide 0 = dauerhaft an)
+        "interferer_on_s": 0.0,
+        "interferer_off_s": 0.0,
+        "seed": 0,
+    },
+    "display": {
+        # Optionaler Kalibrier-Offset in dB. Ungleich 0 -> Pegel gelten als "kalibriert (geschätzt)".
+        "calibration_offset_db": 0.0,
+        "averaging": 0.1,
+        "waterfall_minutes": 5,
+        "waterfall_colormap": "turbo",
+    },
+    "web": {
+        "host": "127.0.0.1",  # "0.0.0.0" für Zugriff aus dem Heimnetz
+        "port": 8240,
+        "password": "",
+        "api_token": "",
+    },
+    "storage": {
+        "data_dir": "data",
+        "retention_days": 30,
+    },
+    "logging": {
+        "level": "INFO",
+        "dir": "logs",
+        "max_bytes": 5_000_000,
+        "backup_count": 5,
+        # "text" (key=value) oder "json"
+        "format": "text",
+    },
+}
+
+# Wertebereiche für Validierung: (min, max)
+_RANGES: dict[tuple[str, str], tuple[float, float]] = {
+    ("sweep", "freq_min_mhz"): (1, 7250),
+    ("sweep", "freq_max_mhz"): (1, 7250),
+    ("sweep", "bin_width_hz"): (2445, 5_000_000),
+    ("sweep", "lna_gain_db"): (0, 40),
+    ("sweep", "vga_gain_db"): (0, 62),
+    ("web", "port"): (1, 65535),
+    ("storage", "retention_days"): (1, 3650),
+    ("display", "averaging"): (0.001, 1.0),
+    ("display", "waterfall_minutes"): (1, 60),
+}
+
+
+class ConfigError(ValueError):
+    """Ungültiger Konfigurationswert."""
+
+
+class Config:
+    """Konfiguration mit Zugriff ``cfg["sweep"]["lna_gain_db"]`` und Speichern."""
+
+    def __init__(self, data: dict[str, dict[str, Any]], path: Path | None = None):
+        self.data = data
+        self.path = path
+
+    def __getitem__(self, section: str) -> dict[str, Any]:
+        return self.data[section]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"config_version": CONFIG_VERSION, **copy.deepcopy(self.data)}
+
+    def update(self, changes: dict[str, dict[str, Any]]) -> None:
+        """Änderungen übernehmen (z. B. aus der Oberfläche) und validieren."""
+        merged = copy.deepcopy(self.data)
+        for section, values in changes.items():
+            if section not in DEFAULTS:
+                raise ConfigError(f"Unbekannter Abschnitt: {section}")
+            for key, value in values.items():
+                if key not in DEFAULTS[section]:
+                    raise ConfigError(f"Unbekannter Schlüssel: {section}.{key}")
+                merged[section][key] = _coerce(section, key, value)
+        validate(merged)
+        self.data = merged
+
+    def save(self, path: Path | None = None) -> None:
+        target = path or self.path
+        if target is None:
+            raise ConfigError("Kein Pfad zum Speichern der Konfiguration")
+        text = dumps_toml(self.to_dict())
+        tmp = Path(str(target) + ".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, target)  # atomar ersetzen
+        self.path = Path(target)
+        log.info("Konfiguration gespeichert", extra={"path": str(target)})
+
+
+def _coerce(section: str, key: str, value: Any) -> Any:
+    """Typ an den Standardwert anpassen (z. B. "16" -> 16)."""
+    default = DEFAULTS[section][key]
+    try:
+        if isinstance(default, bool):
+            if isinstance(value, str):
+                return value.strip().lower() in ("1", "true", "ja", "yes", "on")
+            return bool(value)
+        if isinstance(default, int):
+            return int(value)
+        if isinstance(default, float):
+            return float(value)
+        if isinstance(default, list):
+            return list(value)
+        if isinstance(default, str):
+            return str(value)
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(f"Ungültiger Wert für {section}.{key}: {value!r}") from exc
+    return value
+
+
+def validate(data: dict[str, dict[str, Any]]) -> None:
+    for (section, key), (lo, hi) in _RANGES.items():
+        v = data[section][key]
+        if not lo <= v <= hi:
+            raise ConfigError(f"{section}.{key}={v} außerhalb von {lo}–{hi}")
+    s = data["sweep"]
+    if s["freq_min_mhz"] >= s["freq_max_mhz"]:
+        raise ConfigError("sweep.freq_min_mhz muss kleiner als freq_max_mhz sein")
+    if s["lna_gain_db"] % 8:
+        raise ConfigError("sweep.lna_gain_db muss ein Vielfaches von 8 sein")
+    if s["vga_gain_db"] % 2:
+        raise ConfigError("sweep.vga_gain_db muss gerade sein")
+    if data["source"]["type"] not in ("hackrf", "simulator", "replay"):
+        raise ConfigError(f"Unbekannter Quellentyp: {data['source']['type']}")
+
+
+def merge_with_defaults(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Rohdaten mit Standardwerten ergänzen. Fehlende/unbekannte Werte protokollieren."""
+    version = raw.get("config_version")
+    if version is None:
+        log.warning("Konfiguration ohne config_version – nehme Version %d an", CONFIG_VERSION)
+    elif version > CONFIG_VERSION:
+        log.warning("Konfiguration stammt aus neuerer Version (%s > %d)", version, CONFIG_VERSION)
+    # Platz für künftige Migrationen: if version == 1: raw = _migrate_1_to_2(raw)
+
+    result = copy.deepcopy(DEFAULTS)
+    for section, values in raw.items():
+        if section == "config_version":
+            continue
+        if section not in DEFAULTS or not isinstance(values, dict):
+            log.warning("Unbekannter Konfigurationsabschnitt ignoriert: %s", section)
+            continue
+        for key, value in values.items():
+            if key not in DEFAULTS[section]:
+                log.warning("Unbekannter Konfigurationswert ignoriert: %s.%s", section, key)
+                continue
+            try:
+                result[section][key] = _coerce(section, key, value)
+            except ConfigError as exc:
+                log.warning("%s – verwende Standardwert", exc)
+    for section, defaults in DEFAULTS.items():
+        missing = [k for k in defaults if k not in raw.get(section, {})]
+        if missing and section in raw:
+            log.info("Fehlende Werte in [%s] mit Standard ergänzt: %s", section, ", ".join(missing))
+        elif section not in raw and raw:
+            log.info("Abschnitt [%s] fehlt – Standardwerte verwendet", section)
+    return result
+
+
+def load(path: str | os.PathLike | None, create: bool = True) -> Config:
+    """Konfiguration laden. Existiert die Datei nicht, werden Standardwerte genutzt
+    (und bei ``create=True`` als Datei angelegt)."""
+    if path is None:
+        return Config(copy.deepcopy(DEFAULTS))
+    p = Path(path)
+    if p.exists():
+        with p.open("rb") as fh:
+            raw = tomllib.load(fh)
+        data = merge_with_defaults(raw)
+        try:
+            validate(data)
+        except ConfigError as exc:
+            raise ConfigError(f"{p}: {exc}") from exc
+        return Config(data, p)
+    cfg = Config(copy.deepcopy(DEFAULTS), p)
+    if create:
+        log.info("Konfigurationsdatei %s nicht vorhanden – lege sie mit Standardwerten an", p)
+        cfg.save()
+    return cfg
+
+
+# --- Minimaler TOML-Schreiber -------------------------------------------------
+
+
+def _toml_value(v: Any) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return repr(v)
+    if isinstance(v, str):
+        escaped = v.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+        return f'"{escaped}"'
+    if isinstance(v, list):
+        return "[" + ", ".join(_toml_value(x) for x in v) + "]"
+    if isinstance(v, dict):
+        return "{ " + ", ".join(f"{k} = {_toml_value(x)}" for k, x in v.items()) + " }"
+    raise TypeError(f"Nicht als TOML darstellbar: {type(v)}")
+
+
+def dumps_toml(data: dict[str, Any]) -> str:
+    """Zwei Ebenen: Werte auf oberster Ebene, dann ``[abschnitt]``-Tabellen."""
+    lines = ["# Konfiguration Störsucher 2,4 GHz", "# Wird auch von der Oberfläche geschrieben.", ""]
+    for k, v in data.items():
+        if not isinstance(v, dict):
+            lines.append(f"{k} = {_toml_value(v)}")
+    for k, v in data.items():
+        if isinstance(v, dict):
+            lines.append("")
+            lines.append(f"[{k}]")
+            for kk, vv in v.items():
+                lines.append(f"{kk} = {_toml_value(vv)}")
+    return "\n".join(lines) + "\n"
