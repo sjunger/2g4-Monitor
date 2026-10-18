@@ -60,7 +60,8 @@ async def test_status(client):
     assert data["version"] == __version__
     assert data["source"]["source_type"] == "simulator"
     assert data["source"]["settings"]["antenna_power"] is False
-    assert data["monitoring"]["available"] is False
+    assert data["monitoring"]["available"] is True
+    assert data["monitoring"]["learning"] in (True, None)
 
 
 async def test_config_maskiert_geheimnisse(client):

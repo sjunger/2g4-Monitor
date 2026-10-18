@@ -13,11 +13,13 @@ Binärformat an die Oberfläche (little endian, Kopf 24 Byte):
     kind 1 = Bild:            float32[n] aktuell, float32[n] Spitze, float32[n] Mittelwert
     kind 2 = Wasserfallzeile: float32[n]
     kind 3 = Wasserfallverlauf: seq = Anzahl Zeilen m; f64[m] Zeitstempel, float32[m·n]
+    kind 4 = Grundlinie:      float32[n]
 """
 
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import logging
 import struct
@@ -28,7 +30,9 @@ import numpy as np
 
 from . import __version__
 from .config import Config
+from .detectors import Event
 from .model import FrequencyAxis, SourceStatus, Sweep, SweepSettings
+from .monitor import Monitor
 from .sources import SweepSource, create_source
 from .sources.simulator import INTERFERER_TYPES, SimulatorSource
 
@@ -37,6 +41,7 @@ log = logging.getLogger(__name__)
 KIND_FRAME = 1
 KIND_WF_ROW = 2
 KIND_WF_HISTORY = 3
+KIND_BASELINE = 4
 _HEADER = struct.Struct("<B3xIdI4x")  # 24 Byte
 
 WATERFALL_ROWS = 600
@@ -129,6 +134,10 @@ class Engine:
         self.waterfall: WaterfallBuffer | None = None
         self._tasks: list[asyncio.Task] = []
         self._source_task: asyncio.Task | None = None
+        self.monitor = Monitor(cfg, SweepSettings.from_config(cfg["sweep"]).gain_key,
+                               on_event=self._on_event, on_baseline=self._on_baseline,
+                               on_notice=lambda text, level: self.notice(text, level))
+        self.sweep_handlers.append(self.monitor.on_sweep)
 
     # --- Lebenszyklus ---------------------------------------------------------
 
@@ -141,6 +150,7 @@ class Engine:
 
     async def stop(self) -> None:
         await self._stop_source()
+        self.monitor.stop()
         for t in self._tasks:
             t.cancel()
         for t in self._tasks:
@@ -245,6 +255,17 @@ class Engine:
         if self.waterfall is not None:
             ts, data = self.waterfall.history()
             client.offer(pack(KIND_WF_HISTORY, len(ts), time.time(), self.waterfall.axis.num_bins, ts, data))
+        b = self.monitor.baseline
+        if b is not None and b.levels is not None:
+            client.offer(pack(KIND_BASELINE, 0, b.updated_at or 0.0, len(b.levels), b.levels))
+
+    # --- Rückmeldungen der Überwachung ---------------------------------------------------
+
+    def _on_event(self, kind: str, event: Event) -> None:
+        self.broadcast_json({"type": "event", "action": kind, "event": event.to_dict()})
+
+    def _on_baseline(self, levels: np.ndarray) -> None:
+        self.broadcast_bytes(pack(KIND_BASELINE, 0, time.time(), len(levels), levels))
 
     def remove_client(self, client: Client) -> None:
         self.clients.discard(client)
@@ -281,8 +302,7 @@ class Engine:
             "uptime_s": round(time.time() - self.started_at),
             "source": st.to_dict() if st else None,
             "clients": len(self.clients),
-            # Überwachung, Grundlinie und Lernphase folgen ab Version 0.3.0
-            "monitoring": {"available": False, "active": False, "learning": None},
+            "monitoring": self.monitor.status(),
         }
 
     def status_message(self) -> dict:
@@ -295,6 +315,8 @@ class Engine:
             "display": self.cfg["display"],
             "source_type": self.cfg["source"]["type"],
             "interferer": self.cfg["simulator"]["interferer"],
+            "monitor": self.cfg["monitor"],
+            "active_events": [e.to_dict() for e in self.monitor.active.values()],
             **{k: v for k, v in self.axis_message().items() if k != "type"},
             "status": self.status(),
         }
@@ -308,6 +330,7 @@ class Engine:
         old_sim = dict(self.cfg["simulator"])
         old_wf_minutes = self.cfg["display"]["waterfall_minutes"]
         old_web = dict(self.cfg["web"])
+        old_monitor = copy.deepcopy(self.cfg["monitor"])
 
         self.cfg.update(changes)
         if self.cfg.path:
@@ -323,8 +346,6 @@ class Engine:
             self.axis = None
             self._start_source()
         elif new_settings != old_settings:
-            if new_settings.gain_key != old_settings.gain_key:
-                notes.append("Verstärkung geändert.")
             notes.append("Empfangsparameter übernommen, Quelle startet neu.")
             assert self.source is not None
             await self.source.reconfigure(new_settings)
@@ -335,18 +356,25 @@ class Engine:
         elif self.cfg["simulator"]["interferer"] != old_sim["interferer"]:
             self.set_interferer(self.cfg["simulator"]["interferer"], persist=False)
 
+        if self.monitor.set_gain(new_settings.gain_key):
+            notes.append(f"Verstärkung geändert – Grundlinie wird neu gelernt "
+                         f"(Lernphase {self.cfg['monitor']['learning_minutes']:g} min).")
+        if self.cfg["monitor"] != old_monitor:
+            self.monitor.apply_config(old_monitor)
         if self.cfg["display"]["waterfall_minutes"] != old_wf_minutes and self.axis is not None:
             self._reset_axis(self.axis)
             notes.append("Wasserfall-Zeitraum geändert, Verlauf wurde geleert.")
         if self.cfg["web"] != old_web:
             notes.append("Netzwerkeinstellungen werden erst nach einem Neustart wirksam.")
 
-        self.broadcast_json({"type": "config", "display": self.cfg["display"],
-                             "source_type": self.cfg["source"]["type"],
-                             "interferer": self.cfg["simulator"]["interferer"]})
+        self.broadcast_json(self.config_message())
         for n in notes:
             self.notice(n)
         return notes
+
+    def config_message(self) -> dict:
+        return {"type": "config", "display": self.cfg["display"], "source_type": self.cfg["source"]["type"],
+                "interferer": self.cfg["simulator"]["interferer"], "monitor": self.cfg["monitor"]}
 
     def _sim_needs_restart(self, old_sim: dict) -> bool:
         """Simulator-Parameter außer dem Störer erfordern einen Neustart."""
@@ -367,5 +395,4 @@ class Engine:
             self.cfg.update({"simulator": {"interferer": kind}})
             if self.cfg.path:
                 self.cfg.save()
-        self.broadcast_json({"type": "config", "display": self.cfg["display"],
-                             "source_type": self.cfg["source"]["type"], "interferer": kind})
+        self.broadcast_json(self.config_message())

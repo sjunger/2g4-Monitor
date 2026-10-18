@@ -34,7 +34,7 @@ class SimulatorParams:
     noise_floor_db: float = -75.0
     noise_std_db: float = 3.0
     wifi_channels: list[int] = field(default_factory=lambda: [1, 6, 11])
-    wifi_duty: float = 0.35  # Anteil der Sweeps mit WLAN-Aktivität je Kanal
+    wifi_duty: float = 0.2  # Anteil der Sweeps mit WLAN-Aktivität je Kanal
     wifi_level_db: float = -50.0
     bluetooth: bool = True
     interferer: str = ""

@@ -6,6 +6,42 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [0.3.0] – 2026-10-18
+
+### Hinzugefügt
+- Grundlinie je Frequenz-Bin: 10-s-Schlitze mit Median aus einer Reservoir-Stichprobe,
+  Perzentil (Standard 50 %) über ein gleitendes Zeitfenster (Standard 60 min); Lernphase
+  (Standard 10 min) mit Fortschrittsanzeige; Bins mit laufendem Ereignis werden nicht
+  eingelernt; Speicherung in `data/baseline.npz` und Übernahme nach Neustart, sofern
+  Raster, Verstärkung und Zeitfenster passen.
+- Neue Lernphase bei geänderter Verstärkung (mit Rückfrage in der Oberfläche), geänderten
+  Grundlinien-Parametern oder auf Anforderung („Grundlinie neu lernen“).
+- Detektor-Schnittstelle als Plugin-System (`Detector`, `Classifier`, `Event`, `Guess`,
+  Registry) mit Konfiguration `[monitor] detectors` / `classifiers`.
+- Schwellwert-Detektor: X dB über Grundlinie für mindestens T s (Standard 10 dB / 2 s),
+  Glättung über 2 s, Hysterese, Lückentoleranz, Zusammenfassen benachbarter Bins,
+  wandernde Störer bleiben ein Ereignis, zusammenwachsende Ereignisse werden vereint.
+- Je Ereignis: Beginn, Ende, Dauer, unterer/oberer Frequenzrand, Mitte, Bandbreite,
+  Spitzenpegel, Überschreitung, mittlerer Pegel über der Grundlinie, Tastverhältnis,
+  Spektrum-Schnappschuss mit Grundlinie zum Spitzenzeitpunkt, Verstärkung.
+- Ausschlussbereiche (z. B. eigenes WLAN), in der Oberfläche bearbeitbar und direkt aus
+  einem Ereignis übernehmbar.
+- REST-API `GET /api/events`, `GET /api/events/{id}`, `POST /api/monitor/relearn`;
+  WebSocket-Nachrichten für Ereignisse und Grundlinie.
+- Oberfläche: Statusbereich mit Überwachung und Lernfortschritt, Grundlinie und Schwelle
+  im Spektrum, laufende Ereignisse und Ausschlussbereiche im Spektrum markiert, Reiter
+  „Ereignisse“ mit sortierbarer Liste, Detailansicht mit Schnappschuss, Sprung ins
+  Live-Spektrum, Überwachung ein/aus; Einstellungen für alle Überwachungsparameter.
+- Tests für Grundlinie, Detektor, Monitor, Klassifizierer-Schnittstelle und ein
+  Simulator-Szenario mit zeitweisem Mikrowellen-Störer.
+
+### Geändert
+- Simulator: WLAN-Tastverhältnis realistischer (20 % statt 35 %).
+
+### Behoben
+- Einstellungen ließen sich bei manchen Werten nicht speichern (Browser-Schrittprüfung
+  der Zahlenfelder); die Erfolgsmeldung wurde sofort wieder ausgeblendet.
+
 ## [0.2.0] – 2026-10-18
 
 ### Hinzugefügt
@@ -77,5 +113,6 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[0.3.0]: ./
 [0.2.0]: ./
 [0.1.0]: ./

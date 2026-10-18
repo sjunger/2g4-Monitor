@@ -7,6 +7,9 @@ REST-API:
     PUT  /api/config         Änderungen übernehmen, z. B. {"sweep": {"lna_gain_db": 24}}
     GET  /api/channelplans   Kanalraster
     POST /api/simulator      Störer im Simulator umschalten {"interferer": "microwave"}
+    GET  /api/events         Ereignisse (neueste zuerst, ?limit=200), ohne Schnappschuss
+    GET  /api/events/{id}    ein Ereignis mit Spektrum-Schnappschuss
+    POST /api/monitor/relearn  Grundlinie neu lernen
 WebSocket:
     GET  /ws                 Live-Daten (JSON-Text und Binärrahmen, siehe engine.py)
 """
@@ -45,7 +48,7 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 
        "img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'")
 
 # Abschnitte, die über die API geändert werden dürfen
-EDITABLE_SECTIONS = {"source", "sweep", "simulator", "display", "web", "storage"}
+EDITABLE_SECTIONS = {"source", "sweep", "simulator", "display", "monitor", "web", "storage"}
 SECRET_KEYS = {("web", "password"), ("web", "api_token")}
 
 
@@ -144,6 +147,33 @@ async def api_simulator(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "interferer": engine.cfg["simulator"]["interferer"]})
 
 
+async def api_events(request: web.Request) -> web.Response:
+    engine = request.app[ENGINE_KEY]
+    try:
+        limit = max(1, min(1000, int(request.query.get("limit", "200"))))
+    except ValueError:
+        return web.json_response({"error": "limit muss eine Zahl sein"}, status=400)
+    return web.json_response([e.to_dict() for e in engine.monitor.list_events(limit)])
+
+
+async def api_event(request: web.Request) -> web.Response:
+    engine = request.app[ENGINE_KEY]
+    try:
+        event_id = int(request.match_info["id"])
+    except ValueError:
+        return web.json_response({"error": "Ungültige Ereignis-Nummer"}, status=400)
+    ev = engine.monitor.get_event(event_id)
+    if ev is None:
+        return web.json_response({"error": "Ereignis nicht gefunden"}, status=404)
+    return web.json_response(ev.to_dict(snapshot=True))
+
+
+async def api_relearn(request: web.Request) -> web.Response:
+    engine = request.app[ENGINE_KEY]
+    engine.monitor.relearn("auf Anforderung")
+    return web.json_response({"ok": True, "monitoring": engine.monitor.status()})
+
+
 async def websocket(request: web.Request) -> web.WebSocketResponse:
     engine = request.app[ENGINE_KEY]
     ws = web.WebSocketResponse(heartbeat=20, max_msg_size=1 << 20)
@@ -192,6 +222,9 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_put("/api/config", api_config_put)
     app.router.add_get("/api/channelplans", api_channelplans)
     app.router.add_post("/api/simulator", api_simulator)
+    app.router.add_get("/api/events", api_events)
+    app.router.add_get("/api/events/{id}", api_event)
+    app.router.add_post("/api/monitor/relearn", api_relearn)
     app.router.add_get("/ws", websocket)
 
     async def on_startup(app: web.Application) -> None:

@@ -69,6 +69,32 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         # "turbo" | "viridis" | "inferno" | "grau"
         "waterfall_colormap": "turbo",
     },
+    "monitor": {
+        # Dauerüberwachung mit Grundlinie und Ereigniserkennung
+        "enabled": True,
+        # Lernphase zu Beginn (Minuten), danach laufende Anpassung
+        "learning_minutes": 10.0,
+        # Zeitfenster der Grundlinie (Minuten) und Perzentil (%)
+        "window_minutes": 60.0,
+        "percentile": 50.0,
+        # Ereignis: Pegel > Grundlinie + threshold_db für mindestens min_duration_s
+        "threshold_db": 10.0,
+        "min_duration_s": 2.0,
+        # Hysterese: laufende Ereignisse enden erst unter Schwelle - hysteresis_db
+        "hysteresis_db": 3.0,
+        # Lückentoleranz: so lange darf ein Ereignis unterbrochen sein, ohne zu enden
+        "gap_tolerance_s": 3.0,
+        # benachbarte auffällige Bins mit höchstens so vielen Lücken zusammenfassen
+        "merge_gap_bins": 2,
+        # Auswertetakt der Ereigniserkennung und Glättungsfenster (Sekunden)
+        "detect_interval_s": 0.5,
+        "smoothing_s": 2.0,
+        # aktive Detektoren und Klassifizierer (Plugin-Namen)
+        "detectors": ["schwelle"],
+        "classifiers": [],
+        # Ausschlussbereiche, z. B. { f_low_mhz = 2427.0, f_high_mhz = 2447.0, label = "Eigenes WLAN" }
+        "exclusions": [],
+    },
     "web": {
         "host": "127.0.0.1",  # "0.0.0.0" für Zugriff aus dem Heimnetz
         "port": 8240,
@@ -99,6 +125,16 @@ _RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("web", "port"): (1, 65535),
     ("storage", "retention_days"): (1, 3650),
     ("display", "averaging_sweeps"): (1, 1000),
+    ("monitor", "learning_minutes"): (0.1, 1440),
+    ("monitor", "window_minutes"): (1, 1440),
+    ("monitor", "percentile"): (1, 99),
+    ("monitor", "threshold_db"): (1, 60),
+    ("monitor", "min_duration_s"): (0, 3600),
+    ("monitor", "hysteresis_db"): (0, 30),
+    ("monitor", "gap_tolerance_s"): (0, 3600),
+    ("monitor", "merge_gap_bins"): (0, 100),
+    ("monitor", "detect_interval_s"): (0.1, 10),
+    ("monitor", "smoothing_s"): (0.1, 60),
     ("display", "max_fps"): (1, 30),
     ("display", "calibration_offset_db"): (-100, 100),
     ("display", "waterfall_minutes"): (1, 60),
@@ -163,12 +199,29 @@ def _coerce(section: str, key: str, value: Any) -> Any:
         if isinstance(default, float):
             return float(value)
         if isinstance(default, list):
+            if (section, key) == ("monitor", "exclusions"):
+                return [_norm_exclusion(x) for x in value]
             return list(value)
         if isinstance(default, str):
             return str(value)
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"Ungültiger Wert für {section}.{key}: {value!r}") from exc
     return value
+
+
+def _norm_exclusion(x: Any) -> Any:
+    if not isinstance(x, dict):
+        return x
+    out = dict(x)
+    for k in ("f_low_mhz", "f_high_mhz"):
+        if k in out:
+            try:
+                out[k] = float(out[k])
+            except (TypeError, ValueError):
+                pass
+    if "label" in out:
+        out["label"] = str(out["label"])
+    return out
 
 
 def validate(data: dict[str, dict[str, Any]]) -> None:
@@ -187,6 +240,29 @@ def validate(data: dict[str, dict[str, Any]]) -> None:
         raise ConfigError(f"Unbekannte Farbskala: {data['display']['waterfall_colormap']}")
     if data["simulator"]["interferer"] not in ("", "microwave", "carrier", "wideband"):
         raise ConfigError(f"Unbekannter Störer: {data['simulator']['interferer']}")
+    m = data["monitor"]
+    if m["hysteresis_db"] >= m["threshold_db"]:
+        raise ConfigError("monitor.hysteresis_db muss kleiner als threshold_db sein")
+    if m["window_minutes"] * 6 < 1:
+        raise ConfigError("monitor.window_minutes zu klein")
+    for ex in m["exclusions"]:
+        if not isinstance(ex, dict):
+            raise ConfigError("monitor.exclusions: Einträge müssen Tabellen sein")
+        try:
+            lo, hi = float(ex["f_low_mhz"]), float(ex["f_high_mhz"])
+        except (KeyError, TypeError, ValueError):
+            raise ConfigError("monitor.exclusions: f_low_mhz und f_high_mhz erforderlich") from None
+        if lo >= hi:
+            raise ConfigError(f"monitor.exclusions: {lo}–{hi} MHz ist kein gültiger Bereich")
+        if set(ex) - {"f_low_mhz", "f_high_mhz", "label"}:
+            raise ConfigError("monitor.exclusions: unbekannte Felder " + ", ".join(set(ex) - {"f_low_mhz", "f_high_mhz", "label"}))
+    from .detectors import classifier_names, detector_names  # spät importieren (Zyklen vermeiden)
+    for name in m["detectors"]:
+        if name not in detector_names():
+            raise ConfigError(f"Unbekannter Detektor: {name}")
+    for name in m["classifiers"]:
+        if name not in classifier_names():
+            raise ConfigError(f"Unbekannter Klassifizierer: {name}")
     if data["source"]["type"] not in ("hackrf", "simulator", "replay"):
         raise ConfigError(f"Unbekannter Quellentyp: {data['source']['type']}")
 

@@ -15,6 +15,7 @@
   --ok: #15803d; --warn: #b45309; --err: #b91c1c;
   --plot-bg: #ffffff; --grid: #e3e8ee; --axis: #5d6b7c;
   --cur: #94a3b8; --avg: #0e7490; --max: #ea580c; --marker: #7c3aed; --sel: rgba(14,116,144,.15);
+  --base: #16a34a; --event: #dc2626; --excl: #64748b;
   --shadow: 0 1px 2px rgba(0,0,0,.06), 0 1px 8px rgba(0,0,0,.04);
 }
 :root[data-theme="dark"] {
@@ -24,6 +25,7 @@
   --ok: #4ade80; --warn: #fbbf24; --err: #f87171;
   --plot-bg: #0a0e14; --grid: #1c2533; --axis: #8a99ad;
   --cur: #64748b; --avg: #22d3ee; --max: #fb923c; --marker: #c084fc; --sel: rgba(34,211,238,.15);
+  --base: #4ade80; --event: #f87171; --excl: #94a3b8;
   --shadow: none;
 }
 @media (prefers-color-scheme: dark) {
@@ -34,6 +36,7 @@
     --ok: #4ade80; --warn: #fbbf24; --err: #f87171;
     --plot-bg: #0a0e14; --grid: #1c2533; --axis: #8a99ad;
     --cur: #64748b; --avg: #22d3ee; --max: #fb923c; --marker: #c084fc; --sel: rgba(34,211,238,.15);
+    --base: #4ade80; --event: #f87171; --excl: #94a3b8;
     --shadow: none;
   }
 }
@@ -141,6 +144,32 @@ legend { font-weight: 600; padding: 0 6px; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 13px; }
 .kv dt { color: var(--muted); } .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
 
+/* ---------- Ereignisse ---------- */
+.badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--err); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.badge:empty { display: none; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; max-height: 46vh; overflow-y: auto; }
+table.events { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.events th, table.events td { padding: 6px 8px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--border); }
+table.events th:first-child, table.events td:first-child { text-align: left; }
+table.events th { position: sticky; top: 0; background: var(--panel2); cursor: pointer; user-select: none; font-weight: 600; }
+table.events th[data-dir="asc"]::after { content: " ▲"; } table.events th[data-dir="desc"]::after { content: " ▼"; }
+table.events tbody tr { cursor: pointer; }
+table.events tbody tr:hover { background: var(--panel2); }
+table.events tbody tr.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+tr.live td:first-child::before { content: "●"; color: var(--err); margin-right: 5px; }
+.ev-detail { margin-top: 10px; display: none; }
+.ev-detail.show { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 12px; }
+#snap-wrap { height: 260px; }
+.empty { padding: 24px; text-align: center; color: var(--muted); }
+.ex-row { display: grid; grid-template-columns: 1fr 1fr 1.6fr auto; gap: 6px; margin: 5px 0; }
+.ex-row input { width: 100%; min-width: 0; padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.learnbar { height: 6px; border-radius: 3px; background: var(--panel2); overflow: hidden; margin-top: 4px; }
+.learnbar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .5s; }
+@media (max-width: 640px) {
+  .ev-detail.show { grid-template-columns: 1fr; }
+  .hide-sm { display: none; }
+}
+
 /* ---------- Footer, Banner, Dialog, Meldungen ---------- */
 footer { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); color: var(--muted); font-size: 12.5px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; border-top: 1px solid var(--border); background: var(--panel); }
 footer a { color: var(--muted); }
@@ -190,7 +219,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
     <span class="chip" title="Sweeps pro Sekunde"><b id="st-sps">–</b> Sweeps/s</span>
     <span class="chip" title="Verstärkung">Verst. <b id="st-gain">–</b></span>
     <span class="chip" title="Dauerüberwachung"><i class="dot" id="st-mon-dot"></i>Überwachung <b id="st-mon">–</b></span>
-    <span class="chip" title="Lernphase der Grundlinie">Lernphase <b id="st-learn">–</b></span>
+    <span class="chip" title="Lernphase der Grundlinie" id="st-learn-chip">Lernphase <b id="st-learn">–</b></span>
   </div>
   <button class="icon-btn" id="theme-btn" title="Hell/Dunkel umschalten" aria-label="Hell/Dunkel umschalten">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path id="theme-icon" d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
@@ -199,7 +228,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
 
 <nav class="tabs" role="tablist">
   <button role="tab" data-tab="live" aria-selected="true">Live</button>
-  <button role="tab" data-tab="events" aria-selected="false">Ereignisse</button>
+  <button role="tab" data-tab="events" aria-selected="false">Ereignisse<span class="badge" id="ev-badge"></span></button>
   <button role="tab" data-tab="history" aria-selected="false">Verlauf</button>
   <button role="tab" data-tab="settings" aria-selected="false">Einstellungen</button>
 </nav>
@@ -214,6 +243,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
         <label class="toggle" style="color:var(--cur)"><input type="checkbox" data-show="cur"><i class="sw"></i>Aktuell</label>
         <label class="toggle" style="color:var(--avg)"><input type="checkbox" data-show="avg"><i class="sw"></i>Mittel</label>
         <label class="toggle" style="color:var(--max)"><input type="checkbox" data-show="max"><i class="sw"></i>Max-Hold</label>
+        <label class="toggle" style="color:var(--base)" title="Grundlinie und Schwelle"><input type="checkbox" data-show="base"><i class="sw"></i>Grundlinie</label>
         <button class="btn" id="maxhold-reset" title="Max-Hold zurücksetzen">↺ Max</button>
       </div>
       <div class="group" id="grid-toggles"><span class="lbl">Raster</span></div>
@@ -259,9 +289,41 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
 
   <!-- ================= EREIGNISSE ================= -->
   <section class="tab" id="tab-events" role="tabpanel">
-    <div class="placeholder">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
-      <p><b>Ereigniserkennung</b> folgt in Version 0.3.0,<br>die Ereignisliste mit Filter und Export in 0.4.0.</p>
+    <div class="toolbar">
+      <div class="group" style="flex:1;min-width:220px">
+        <span id="mon-text">Überwachung …</span>
+      </div>
+      <div class="group">
+        <button class="btn" id="mon-toggle">Überwachung aus</button>
+        <button class="btn" id="mon-relearn" title="Grundlinie verwerfen und neu lernen">Grundlinie neu lernen</button>
+      </div>
+    </div>
+    <div class="learnbar" id="learnbar" style="display:none"><i></i></div>
+    <p class="infoline">Ereignisse seit Programmstart (im Speicher). Dauerhafte Speicherung, Filter und CSV-Export folgen in 0.4.0.</p>
+    <div class="table-wrap">
+      <table class="events" id="ev-table">
+        <thead><tr>
+          <th data-key="start">Beginn</th><th data-key="duration_s">Dauer</th>
+          <th data-key="f_center_mhz">Mitte (MHz)</th><th data-key="bandwidth_mhz">Breite</th>
+          <th data-key="peak_db">Spitze</th><th data-key="mean_excess_db" class="hide-sm">Ø über GL</th>
+          <th data-key="duty_cycle" class="hide-sm">Tastgrad</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="empty" id="ev-empty">Noch keine Ereignisse.</div>
+    </div>
+    <div class="ev-detail" id="ev-detail">
+      <div>
+        <div class="chart" id="snap-wrap"><canvas id="snap"></canvas></div>
+        <div class="infoline">Spektrum zum Spitzenzeitpunkt (rot), Grundlinie (grün), Schwelle (gestrichelt), Ereignisbereich hinterlegt.</div>
+      </div>
+      <div>
+        <dl class="kv" id="ev-kv"></dl>
+        <div class="actions">
+          <button class="btn primary" id="ev-show">Im Live-Spektrum zeigen</button>
+          <button class="btn" id="ev-exclude">Als Ausschlussbereich übernehmen</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -323,6 +385,25 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
               <option value="">kein</option><option value="microwave">Mikrowelle</option>
               <option value="carrier">Dauerträger</option><option value="wideband">Breitband</option>
             </select></label>
+        </fieldset>
+        <fieldset>
+          <legend>Überwachung</legend>
+          <label class="field"><span>Überwachung aktiv</span><input name="monitor.enabled" type="checkbox"></label>
+          <label class="field"><span>Lernphase (Minuten)</span><input name="monitor.learning_minutes" type="number" min="0.1" max="1440" step="0.5"></label>
+          <label class="field"><span>Zeitfenster Grundlinie (Minuten)</span><input name="monitor.window_minutes" type="number" min="1" max="1440" step="1"></label>
+          <label class="field"><span>Perzentil Grundlinie (%)<small>50 = Median; kleiner = robuster gegen häufige Störer</small></span><input name="monitor.percentile" type="number" min="1" max="99" step="1"></label>
+          <label class="field"><span>Schwelle X (dB über Grundlinie)</span><input name="monitor.threshold_db" type="number" min="1" max="60" step="0.5"></label>
+          <label class="field"><span>Mindestdauer T (Sekunden)</span><input name="monitor.min_duration_s" type="number" min="0" max="3600" step="0.5"></label>
+          <label class="field"><span>Hysterese (dB)</span><input name="monitor.hysteresis_db" type="number" min="0" max="30" step="0.5"></label>
+          <label class="field"><span>Lückentoleranz (Sekunden)<small>so lange darf ein Ereignis aussetzen</small></span><input name="monitor.gap_tolerance_s" type="number" min="0" max="3600" step="0.5"></label>
+          <label class="field"><span>Zusammenfassen über Lücken (Bins)</span><input name="monitor.merge_gap_bins" type="number" min="0" max="100" step="1"></label>
+          <div style="margin-top:10px"><b>Ausschlussbereiche</b> <small style="color:var(--muted)">(z. B. eigenes WLAN)</small></div>
+          <div class="ex-row" style="color:var(--muted);font-size:12px"><span>von MHz</span><span>bis MHz</span><span>Bezeichnung</span><span></span></div>
+          <div id="ex-list"></div>
+          <div class="actions" style="margin-top:6px">
+            <button type="button" class="btn" id="ex-add">+ Bereich</button>
+            <button type="button" class="btn" id="ex-wifi" title="WLAN-Kanal als Ausschlussbereich hinzufügen">+ WLAN-Kanal …</button>
+          </div>
         </fieldset>
         <fieldset>
           <legend>System</legend>
@@ -390,7 +471,7 @@ const COOKIE = 'stoersucher_ui';
 const COOKIE_MAX_AGE = 7 * 24 * 3600; // 7 Tage
 const DEFAULT_UI = {
   tab: 'live', theme: 'auto',
-  show: { cur: true, avg: true, max: true },
+  show: { cur: true, avg: true, max: true, base: true },
   grids: { wifi: true, bluetooth: false, zigbee: false, qo100: false },
   zoom: null, yMin: -100, yMax: -20, wfAuto: true, wfMin: -90, wfMax: -40,
 };
@@ -442,7 +523,7 @@ const ICON_AUTO = 'M12 3a9 9 0 1 0 0 18zm0 0a9 9 0 0 1 0 18';
 let C = {}; // Canvas-Farben aus CSS-Variablen
 function readColors() {
   const cs = getComputedStyle(document.documentElement);
-  for (const k of ['plot-bg', 'grid', 'axis', 'text', 'muted', 'cur', 'avg', 'max', 'marker', 'sel', 'panel', 'border'])
+  for (const k of ['plot-bg', 'grid', 'axis', 'text', 'muted', 'cur', 'avg', 'max', 'marker', 'sel', 'panel', 'border', 'base', 'event', 'excl'])
     C[k] = cs.getPropertyValue('--' + k).trim();
 }
 function applyTheme() {
@@ -465,7 +546,8 @@ function showTab(name) {
   ui.tab = name;
   for (const b of $$('nav.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   for (const s of $$('section.tab')) s.classList.toggle('active', s.id === 'tab-' + name);
-  if (name === 'settings') loadSettings();
+  if (name === 'settings') { $('#settings-msg').textContent = ''; loadSettings(); }
+  if (name === 'events') { renderEvents(); if (detailEvent) requestAnimationFrame(drawSnapshot); }
   dirtySpec = dirtyWf = true;
   saveUi();
 }
@@ -480,6 +562,11 @@ let plans = [];
 let paused = false, marker = null, hoverSpec = null, hoverWf = null;
 let dirtySpec = true, dirtyWf = true;
 let sourceType = '';
+let baseline = null;              // Grundlinie je Bin (Float32Array)
+let monitorCfg = { threshold_db: 10, exclusions: [], enabled: true };
+const events = new Map();         // id -> Ereignis
+let selectedEvent = null;
+let evSort = { key: 'start', dir: 'desc' };
 
 const calOff = () => Number(display.calibration_offset_db) || 0;
 const dbUnit = () => calOff() !== 0 ? 'dB (kal., geschätzt)' : 'dB (relativ)';
@@ -500,7 +587,7 @@ function setAxis(a, wfInfo) {
   axis = a;
   fMHz = new Float64Array(a.num_bins);
   for (let i = 0; i < a.num_bins; i++) fMHz[i] = (a.start_hz + (i + 0.5) * a.bin_width_hz) / 1e6;
-  cur = avg = maxHold = null;
+  cur = avg = maxHold = baseline = null;
   if (ui.zoom && (ui.zoom[1] <= axisLo() || ui.zoom[0] >= axisHi())) ui.zoom = null;
   wfAlloc(a.num_bins, wfInfo ? wfInfo.rows : 600, wfInfo ? wfInfo.row_s : 0.5);
   updateZoomInputs(); updateSysinfo();
@@ -526,6 +613,9 @@ function onJson(m) {
   switch (m.type) {
     case 'hello':
       display = m.display; sourceType = m.source_type;
+      if (m.monitor) monitorCfg = m.monitor;
+      for (const ev of m.active_events || []) events.set(ev.id, ev);
+      loadEvents();
       if (m.axis) setAxis(m.axis, m.waterfall);
       setInterfererUi(m.interferer);
       lastStatus = m.status; renderStatus(); recolorWaterfall();
@@ -538,10 +628,17 @@ function onJson(m) {
       break;
     case 'config':
       display = m.display; sourceType = m.source_type; setInterfererUi(m.interferer);
+      if (m.monitor) monitorCfg = m.monitor;
       recolorWaterfall(); dirtySpec = true; updateSysinfo();
       break;
     case 'reset':
       cur = avg = maxHold = null; dirtySpec = true;
+      break;
+    case 'event':
+      if (m.action === 'merged') { events.delete(m.event.id); scheduleEventRender(); dirtySpec = true; break; }
+      events.set(m.event.id, m.event);
+      if (selectedEvent === m.event.id && m.action === 'ended') showEvent(m.event.id);
+      scheduleEventRender(); dirtySpec = true;
       break;
     case 'notice':
       toast(m.text, m.level);
@@ -564,6 +661,9 @@ function onBinary(buf) {
     autoWfRange();
   } else if (kind === 2) {   // Wasserfallzeile
     wfPush(ts, new Float32Array(buf, 24, n));
+  } else if (kind === 4) {   // Grundlinie
+    baseline = new Float32Array(buf, 24, n).slice();
+    dirtySpec = true;
   } else if (kind === 3) {   // Wasserfallverlauf
     const m = seq;
     wfLoad(new Float64Array(buf, 24, m), new Float32Array(buf, 24 + 8 * m, m * n), m);
@@ -571,6 +671,30 @@ function onBinary(buf) {
 }
 
 /* ---------------- Statusanzeige ---------------- */
+function fmtMinSec(s) { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min`; }
+function renderMonitor(mon) {
+  const nAct = mon.active_events || 0;
+  let txt, cls;
+  if (!mon.enabled) { txt = 'aus'; cls = ''; }
+  else if (mon.learning) { txt = 'lernt'; cls = 'warn'; }
+  else if (mon.active) { txt = nAct ? `aktiv · ${nAct} Ereignis${nAct > 1 ? 'se' : ''}` : 'aktiv'; cls = nAct ? 'err' : 'ok'; }
+  else { txt = 'wartet auf Daten'; cls = 'warn'; }
+  $('#st-mon').textContent = txt;
+  $('#st-mon-dot').className = 'dot ' + cls;
+  const learn = mon.learning == null ? '–' : mon.learning
+    ? `läuft ${Math.round((mon.learning_progress || 0) * 100)} % (noch ${fmtMinSec(mon.learning_remaining_s || 0)})`
+    : (mon.baseline_loaded ? 'abgeschlossen (gespeichert)' : 'abgeschlossen');
+  $('#st-learn').textContent = learn;
+  $('#ev-badge').textContent = nAct ? String(nAct) : '';
+  // Reiter Ereignisse
+  $('#mon-toggle').textContent = mon.enabled ? 'Überwachung aus' : 'Überwachung ein';
+  $('#mon-text').innerHTML = !mon.enabled ? '<b>Überwachung ausgeschaltet.</b>'
+    : mon.learning ? `<b>Lernphase:</b> ${learn}. Ereignisse werden danach erkannt.`
+    : `<b>Überwachung aktiv.</b> Schwelle ${nf(mon.threshold_db, 1)} dB über Grundlinie · ${mon.events_total} Ereignisse seit Start`;
+  const bar = $('#learnbar');
+  bar.style.display = mon.enabled && mon.learning ? 'block' : 'none';
+  $('i', bar).style.width = Math.round((mon.learning_progress || 0) * 100) + '%';
+}
 const SOURCE_NAMES = { hackrf: 'HackRF', simulator: 'Simulator', replay: 'Aufzeichnung' };
 function renderStatus() {
   const chip = $('#st-source'), dot = $('.dot', chip), label = $('b', chip);
@@ -600,10 +724,7 @@ function renderStatus() {
   $('#st-sps').textContent = st.state === 'running' ? nf(st.sweeps_per_second, 1) : '0';
   const s = st.settings;
   $('#st-gain').textContent = `LNA ${s.lna_gain_db} · VGA ${s.vga_gain_db} · Amp ${s.amp_enable ? 'an' : 'aus'}`;
-  const mon = lastStatus.monitoring || {};
-  $('#st-mon').textContent = mon.available ? (mon.active ? 'aktiv' : 'aus') : 'aus (ab 0.3)';
-  $('#st-mon-dot').className = 'dot ' + (mon.active ? 'ok' : '');
-  $('#st-learn').textContent = mon.learning == null ? '–' : (mon.learning ? 'läuft' : 'abgeschlossen');
+  renderMonitor(lastStatus.monitoring || {});
   updateSysinfo();
 }
 
@@ -741,8 +862,37 @@ function drawSpectrum() {
     if (ui.show.cur) line(cur, C.cur, 1);
     if (ui.show.max) line(maxHold, C.max, 1.3);
     if (ui.show.avg) line(avg, C.avg, 2);
+    if (ui.show.base && baseline) {
+      line(baseline, C.base, 1.5);
+      const thr = Number(monitorCfg.threshold_db) || 10;
+      ctx.setLineDash([5, 4]); ctx.globalAlpha = 0.7;
+      line(baseline.map(v => v + thr), C.base, 1);
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
     ctx.restore();
   }
+
+  // Ausschlussbereiche (grau schraffiert) und aktive Ereignisse (rot)
+  ctx.save(); ctx.beginPath(); ctx.rect(pl, pt, pw, ph); ctx.clip();
+  for (const ex of monitorCfg.exclusions || []) {
+    if (ex.f_high_mhz < lo || ex.f_low_mhz > hi) continue;
+    const x0 = X(ex.f_low_mhz), x1 = X(ex.f_high_mhz);
+    ctx.fillStyle = C.excl; ctx.globalAlpha = 0.12; ctx.fillRect(x0, pt, x1 - x0, ph);
+    ctx.globalAlpha = 0.35; ctx.strokeStyle = C.excl; ctx.lineWidth = 1; ctx.beginPath();
+    for (let x = x0 - ph; x < x1; x += 10) { ctx.moveTo(Math.max(x, x0), pt + Math.max(0, x0 - x)); ctx.lineTo(Math.min(x + ph, x1), pt + Math.min(ph, x1 - x)); }
+    ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = C.axis; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+    if (x1 - x0 > 40) ctx.fillText(ex.label || 'Ausschluss', x0 + 3, pb - 3);
+  }
+  for (const ev of events.values()) {
+    if (!ev.active || ev.f_high_mhz < lo || ev.f_low_mhz > hi) continue;
+    const x0 = X(ev.f_low_mhz), x1 = Math.max(X(ev.f_high_mhz), x0 + 2);
+    ctx.fillStyle = C.event; ctx.globalAlpha = 0.16; ctx.fillRect(x0, pt, x1 - x0, ph);
+    ctx.globalAlpha = 1; ctx.fillRect(x0, pt, x1 - x0, 3);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(`Ereignis ${ev.id}`, x0 + 3, pt + 5);
+  }
+  ctx.restore();
 
   // Auswahlrahmen beim Ziehen
   if (selection && selection.cv === specCv) drawSelection(ctx, selection, pt, ph);
@@ -776,6 +926,7 @@ function valuesText(f) {
   if (cur) parts.push(`akt. ${nf(cur[i] + off)}`);
   if (avg) parts.push(`Mittel ${nf(avg[i] + off)}`);
   if (maxHold) parts.push(`Max ${nf(maxHold[i] + off)}`);
+  if (baseline && ui.show.base) parts.push(`GL ${nf(baseline[i] + off)}`);
   const ch = channelsAt(fMHz[i]);
   let s = parts.join(' · ') + ' dB';
   if (ch.length) s += `<br><span style="color:var(--muted)">${ch.slice(0, 6).join(', ')}${ch.length > 6 ? ' …' : ''}</span>`;
@@ -1095,6 +1246,8 @@ function hackrfBinWidth(req) { // wie hackrf_sweep: FFT-Größe so, dass (Größ
   for (let v = 0; v <= 62; v += 2) $('#sel-vga').add(new Option(v, v));
   for (const o of $('[name="sweep.bin_width_hz"]').options) o.text += ` (≈ ${nf(hackrfBinWidth(+o.value) / 1e3, 1)} kHz)`;
 })();
+// Beliebige Schrittweiten zulassen (die Wertebereiche prüft der Server)
+for (const el of $$('#settings-form input[type=number]')) el.step = 'any';
 let loadedConfig = null;
 async function loadSettings() {
   try {
@@ -1105,10 +1258,37 @@ async function loadSettings() {
       const v = cfg[sec] && cfg[sec][key];
       if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? '';
     }
-    $('#settings-msg').textContent = '';
+    renderExclusions(cfg.monitor.exclusions || []);
     updateSysinfo();
   } catch (e) { $('#settings-msg').className = 'msg err'; $('#settings-msg').textContent = 'Konfiguration konnte nicht geladen werden.'; }
 }
+function renderExclusions(list) {
+  const box = $('#ex-list');
+  box.innerHTML = '';
+  for (const ex of list) addExclusionRow(ex);
+}
+function addExclusionRow(ex = { f_low_mhz: '', f_high_mhz: '', label: '' }) {
+  const row = document.createElement('div');
+  row.className = 'ex-row';
+  row.innerHTML = `<input type="number" step="0.1" data-k="f_low_mhz" aria-label="von MHz"><input type="number" step="0.1" data-k="f_high_mhz" aria-label="bis MHz"><input type="text" data-k="label" aria-label="Bezeichnung"><button type="button" class="btn" title="Entfernen">✕</button>`;
+  for (const inp of $$('input', row)) inp.value = ex[inp.dataset.k] ?? '';
+  $('button', row).onclick = () => row.remove();
+  $('#ex-list').appendChild(row);
+}
+function readExclusions() {
+  const out = [];
+  for (const row of $$('#ex-list .ex-row')) {
+    const [lo, hi, label] = $$('input', row).map(i => i.value);
+    if (lo === '' && hi === '') continue;
+    out.push({ f_low_mhz: Number(lo), f_high_mhz: Number(hi), label: label.trim() });
+  }
+  return out;
+}
+$('#ex-add').onclick = () => addExclusionRow();
+$('#ex-wifi').onclick = () => {
+  const n = parseInt(prompt('WLAN-Kanal (1–13), z. B. der Kanal des eigenen Routers:') || '', 10);
+  if (n >= 1 && n <= 13) { const c = 2412 + 5 * (n - 1); addExclusionRow({ f_low_mhz: c - 10, f_high_mhz: c + 10, label: `Eigenes WLAN (Kanal ${n})` }); }
+};
 function collectChanges() {
   const changes = {};
   for (const el of $$('#settings-form [name]')) {
@@ -1117,6 +1297,8 @@ function collectChanges() {
     let v = el.type === 'checkbox' ? el.checked : el.type === 'number' || typeof old === 'number' ? Number(el.value) : el.value;
     if (v !== old) (changes[sec] ||= {})[key] = v;
   }
+  const ex = readExclusions();
+  if (JSON.stringify(ex) !== JSON.stringify(loadedConfig.monitor.exclusions)) (changes.monitor ||= {}).exclusions = ex;
   return changes;
 }
 $('#settings-form').onsubmit = async e => {
@@ -1124,12 +1306,15 @@ $('#settings-form').onsubmit = async e => {
   const msg = $('#settings-msg');
   const changes = collectChanges();
   if (!Object.keys(changes).length) { msg.className = 'msg'; msg.textContent = 'Keine Änderungen.'; return; }
+  const gainChanged = changes.sweep && ['lna_gain_db', 'vga_gain_db', 'amp_enable'].some(k => k in changes.sweep);
+  if (gainChanged && loadedConfig.monitor.enabled &&
+      !confirm(`Während der Überwachung bleibt die Verstärkung fest.\nEine Änderung verwirft die Grundlinie und startet eine neue Lernphase (${loadedConfig.monitor.learning_minutes} min).\n\nFortfahren?`)) return;
   const r = await fetch('/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) });
   const body = await r.json().catch(() => ({}));
   if (r.ok) { msg.className = 'msg ok'; msg.textContent = 'Gespeichert. ' + (body.notes || []).join(' '); loadSettings(); }
   else { msg.className = 'msg err'; msg.textContent = body.error || 'Fehler beim Speichern.'; }
 };
-$('#settings-reload').onclick = loadSettings;
+$('#settings-reload').onclick = () => { $('#settings-msg').textContent = ''; loadSettings(); };
 $('[name="sweep.bin_width_hz"]').onchange = e => { $('#bw-hint').textContent = `tatsächlich ≈ ${nf(hackrfBinWidth(+e.target.value) / 1e3, 2)} kHz`; };
 // Vorverstärker: Warnhinweis vor dem Einschalten
 $('#amp-cb').addEventListener('change', e => {
@@ -1158,6 +1343,124 @@ function fmtDuration(s) {
   const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
   return (d ? d + ' d ' : '') + (d || h ? h + ' h ' : '') + m + ' min';
 }
+
+/* ---------------- Ereignisse ---------------- */
+async function loadEvents() {
+  try {
+    const list = await (await fetch('/api/events?limit=500')).json();
+    for (const ev of list) events.set(ev.id, ev);
+    scheduleEventRender();
+  } catch (e) { /* Server noch nicht bereit */ }
+}
+let evRenderTimer = 0;
+function scheduleEventRender() {
+  if (evRenderTimer) return;
+  evRenderTimer = setTimeout(() => { evRenderTimer = 0; renderEvents(); }, 250);
+}
+function fmtDur(s) {
+  if (s < 60) return nf(s, 1) + ' s';
+  if (s < 3600) return `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+  return `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
+}
+function renderEvents() {
+  if (ui.tab !== 'events') return;
+  const list = [...events.values()];
+  const { key, dir } = evSort, sgn = dir === 'asc' ? 1 : -1;
+  list.sort((a, b) => (a[key] - b[key]) * sgn || (b.id - a.id));
+  const off = calOff();
+  $('#ev-table tbody').innerHTML = list.map(ev => `<tr data-id="${ev.id}" class="${ev.active ? 'live' : ''} ${ev.id === selectedEvent ? 'sel' : ''}">
+    <td>${fmtDateTime.format(new Date(ev.start * 1000))}</td><td>${fmtDur(ev.duration_s)}</td>
+    <td>${nf(ev.f_center_mhz, 3)}</td><td>${nf(ev.bandwidth_mhz, 2)} MHz</td>
+    <td>${nf(ev.peak_db + off)} dB</td><td class="hide-sm">+${nf(ev.mean_excess_db)} dB</td>
+    <td class="hide-sm">${nf(ev.duty_cycle * 100, 0)} %</td></tr>`).join('');
+  $('#ev-empty').style.display = list.length ? 'none' : 'block';
+  for (const th of $$('#ev-table th')) th.dataset.dir = th.dataset.key === key ? dir : '';
+}
+for (const th of $$('#ev-table th')) th.onclick = () => {
+  evSort = { key: th.dataset.key, dir: evSort.key === th.dataset.key && evSort.dir === 'desc' ? 'asc' : 'desc' };
+  renderEvents();
+};
+$('#ev-table tbody').onclick = e => { const tr = e.target.closest('tr'); if (tr) showEvent(Number(tr.dataset.id)); };
+let detailEvent = null;
+async function showEvent(id) {
+  selectedEvent = id;
+  renderEvents();
+  const r = await fetch('/api/events/' + id);
+  if (!r.ok) return;
+  detailEvent = await r.json();
+  const ev = detailEvent, off = calOff();
+  const rows = [
+    ['Ereignis', `#${ev.id}${ev.active ? ' (läuft)' : ''}`],
+    ['Beginn', fmtDateTime.format(new Date(ev.start * 1000))],
+    ['Ende', ev.end ? fmtDateTime.format(new Date(ev.end * 1000)) : '–'],
+    ['Dauer', fmtDur(ev.duration_s)],
+    ['Frequenz', `${nf(ev.f_low_mhz, 3)} – ${nf(ev.f_high_mhz, 3)} MHz`],
+    ['Mitte / Breite', `${nf(ev.f_center_mhz, 3)} MHz / ${nf(ev.bandwidth_mhz, 2)} MHz`],
+    ['Spitzenpegel', `${nf(ev.peak_db + off)} ${dbUnit()} (+${nf(ev.peak_excess_db)} dB)`],
+    ['Ø über Grundlinie', `+${nf(ev.mean_excess_db)} dB`],
+    ['Tastverhältnis', `${nf(ev.duty_cycle * 100, 0)} %`],
+    ['Spitzenzeitpunkt', ev.peak_ts ? fmtTime.format(new Date(ev.peak_ts * 1000)) : '–'],
+    ['Verstärkung', `LNA ${ev.gain.lna_gain_db} · VGA ${ev.gain.vga_gain_db} · Amp ${ev.gain.amp_enable ? 'an' : 'aus'}`],
+    ['Kanäle', channelsAt(ev.f_center_mhz).join(', ') || '–'],
+    ['Vermutung', ev.guesses.length ? ev.guesses.map(g => `${g.signal_type} (${Math.round(g.confidence * 100)} %, Vermutung)`).join(', ') : '–'],
+  ];
+  $('#ev-kv').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  $('#ev-detail').classList.add('show');
+  drawSnapshot();
+}
+function drawSnapshot() {
+  const ev = detailEvent, cv = $('#snap');
+  if (!ev || !ev.snapshot) return;
+  const [ctx, W, H] = fitCanvas(cv);
+  ctx.fillStyle = C['plot-bg']; ctx.fillRect(0, 0, W, H);
+  const a = ev.snapshot.axis, lv = ev.snapshot.levels, bl = ev.snapshot.baseline, off = calOff();
+  const pl = 44, pr = W - 8, pt = 8, pb = H - 20, pw = pr - pl, ph = pb - pt;
+  const f0 = a.start_hz / 1e6, f1 = (a.start_hz + a.num_bins * a.bin_width_hz) / 1e6;
+  let vmin = Infinity, vmax = -Infinity;
+  for (const v of lv.concat(bl || [])) { vmin = Math.min(vmin, v); vmax = Math.max(vmax, v); }
+  vmin = Math.floor((vmin + off - 5) / 10) * 10; vmax = Math.ceil((vmax + off + 5) / 10) * 10;
+  const X = f => pl + (f - f0) / (f1 - f0) * pw, Y = v => pb - (v + off - vmin) / (vmax - vmin) * ph;
+  ctx.font = '11px system-ui, sans-serif'; ctx.strokeStyle = C.grid; ctx.fillStyle = C.axis;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let v = vmin; v <= vmax; v += 10) { const y = Math.round(Y(v - off)) + .5; ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(pr, y); ctx.stroke(); ctx.fillText(nf(v, 0), pl - 4, y); }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const st = niceStep(f1 - f0, pw, 70);
+  for (let f = Math.ceil(f0 / st) * st; f <= f1; f += st) { const x = Math.round(X(f)) + .5; ctx.beginPath(); ctx.moveTo(x, pt); ctx.lineTo(x, pb); ctx.stroke(); ctx.fillText(nf(f, 0), x, pb + 4); }
+  ctx.fillStyle = C.event; ctx.globalAlpha = 0.15; ctx.fillRect(X(ev.f_low_mhz), pt, Math.max(2, X(ev.f_high_mhz) - X(ev.f_low_mhz)), ph); ctx.globalAlpha = 1;
+  const fc = i => (a.start_hz + (i + 0.5) * a.bin_width_hz) / 1e6;
+  const line = (arr, color, w, dash, add = 0) => {
+    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash); ctx.beginPath();
+    arr.forEach((v, i) => i ? ctx.lineTo(X(fc(i)), Y(v + add)) : ctx.moveTo(X(fc(i)), Y(v + add)));
+    ctx.stroke(); ctx.setLineDash([]);
+  };
+  if (bl) { line(bl, C.base, 1.5, []); line(bl, C.base, 1, [5, 4], ev.threshold_db); }
+  line(lv, C.event, 1.3, []);
+}
+$('#ev-show').onclick = () => {
+  const ev = detailEvent; if (!ev) return;
+  const pad = Math.max(2, ev.bandwidth_mhz);
+  marker = ev.f_center_mhz;
+  showTab('live');
+  setZoom(ev.f_low_mhz - pad, ev.f_high_mhz + pad);
+};
+$('#ev-exclude').onclick = async () => {
+  const ev = detailEvent; if (!ev) return;
+  const label = prompt(`Bereich ${nf(ev.f_low_mhz, 2)}–${nf(ev.f_high_mhz, 2)} MHz künftig nicht mehr melden.\nBezeichnung:`, 'Bekanntes Signal');
+  if (label === null) return;
+  const cfg = await (await fetch('/api/config')).json();
+  const ex = (cfg.monitor.exclusions || []).concat([{ f_low_mhz: ev.f_low_mhz, f_high_mhz: ev.f_high_mhz, label }]);
+  const r = await fetch('/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ monitor: { exclusions: ex } }) });
+  toast(r.ok ? 'Ausschlussbereich hinzugefügt.' : 'Fehler beim Speichern.', r.ok ? 'info' : 'err');
+};
+$('#mon-toggle').onclick = async () => {
+  const on = !(lastStatus && lastStatus.monitoring && lastStatus.monitoring.enabled);
+  const r = await fetch('/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ monitor: { enabled: on } }) });
+  if (!r.ok) toast('Fehler beim Umschalten', 'err');
+};
+$('#mon-relearn').onclick = async () => {
+  if (!confirm('Grundlinie verwerfen und neu lernen? Während der Lernphase werden keine Ereignisse erkannt.')) return;
+  await fetch('/api/monitor/relearn', { method: 'POST' });
+};
 
 /* ---------------- Zeichenschleife ---------------- */
 function frame() {

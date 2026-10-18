@@ -37,7 +37,7 @@ def test_rauschteppich():
 
 def test_wlan_kanal_sichtbar():
     lv = mean_sweep(SimulatorParams(seed=1, wifi_channels=[6], bluetooth=False))
-    assert band(lv, 2432, 2442).mean() > band(lv, 2470, 2480).mean() + 6
+    assert band(lv, 2432, 2442).mean() > band(lv, 2470, 2480).mean() + 4
 
 
 def test_dauertraeger():

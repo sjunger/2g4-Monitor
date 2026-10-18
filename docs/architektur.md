@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: Version 0.2.0. Abschnitte, die erst später umgesetzt werden, sind markiert.
+Stand: Version 0.3.0. Abschnitte, die erst später umgesetzt werden, sind markiert.
 
 ## Überblick
 
@@ -13,9 +13,9 @@ Stand: Version 0.2.0. Abschnitte, die erst später umgesetzt werden, sind markie
               │  Engine / Verteiler    │
               └─┬─────────┬─────────┬──┘
                 │         │         │
-     Live (WebSocket)  Grundlinie  Speicher (SQLite, Minutenverdichtung)  [0.3 / 0.4]
-                          │
-                   Detektoren (Plugin)  [0.3]  →  Ereignisse  →  Klassifizierer (Stufe 3)
+     Live (WebSocket)  Überwachung  Speicher (SQLite, Minutenverdichtung)  [0.4]
+                          │  Grundlinie (Lernphase, Perzentil), Ausschlussbereiche
+                   Detektoren (Plugin)  →  Ereignisse  →  Klassifizierer (Plugin, Stufe 3)
 ```
 
 - **Asynchron:** Alles läuft in einer asyncio‑Ereignisschleife. Die Quelle liefert Sweeps als
@@ -37,6 +37,10 @@ Stand: Version 0.2.0. Abschnitte, die erst später umgesetzt werden, sind markie
 | `sources/hackrf_sweep.py` | Parser, `SweepAssembler`, Subprozess‑Quelle |
 | `sources/simulator.py` | simulierte Sweeps |
 | `sources/replay.py` | Aufzeichnungen abspielen |
+| `baseline.py` | Grundlinie je Bin mit Lernphase, Speichern/Laden |
+| `monitor.py` | Überwachung: Grundlinie, Detektoren, Klassifizierer, Ausschlüsse, Ereignisliste |
+| `detectors/base.py` | Plugin‑Schnittstellen `Detector`, `Classifier`, Datentyp `Event`, Registry |
+| `detectors/threshold.py` | Schwellwert‑Detektor (Stufe 2) |
 | `engine.py` | Verteiler: Mittelwert, Spitzen je Bild, Wasserfallpuffer, Clients, Konfigurationsänderungen |
 | `web/server.py` | aiohttp: Oberfläche, REST‑API, WebSocket, Sicherheitsheader |
 | `web/static/index.html` | die gesamte Oberfläche (HTML, CSS, JS, SVG inline) |
@@ -46,14 +50,16 @@ Stand: Version 0.2.0. Abschnitte, die erst später umgesetzt werden, sind markie
 1. Die Quelle liefert jeden Sweep an `Engine._on_sweep`. Dort werden der aktuelle Sweep,
    die Spitze seit dem letzten Bild (`np.maximum`) und der exponentielle Mittelwert
    (α = 1/`averaging_sweeps`) fortgeschrieben und die Wasserfallzeile befüllt. Danach
-   werden alle `sweep_handlers` aufgerufen (ab 0.3: Grundlinie und Detektoren).
+   werden alle `sweep_handlers` aufgerufen (die Überwachung).
 2. Ein Takt mit `max_fps` erzeugt daraus ein Bild (aktuell, Spitze, Mittelwert) und
    verteilt es an alle WebSocket‑Clients. Die HackRF liefert ca. 80 Sweeps/s, angezeigt
    werden z. B. 10 Bilder/s. Über die Spitze gehen dabei keine kurzen Bursts verloren.
 3. Jeder Client hat eine eigene Warteschlange. Ist sie voll, wird die älteste Nachricht
    verworfen, damit ein langsames Smartphone den Server nicht ausbremst.
 4. Beim Verbinden erhält der Client `hello` (Version, Raster, Anzeigeeinstellungen,
-   Status) und den bisherigen Wasserfallverlauf.
+   Überwachungsparameter, laufende Ereignisse, Status), den bisherigen Wasserfallverlauf
+   und die Grundlinie. Ereignisse kommen als JSON `{"type": "event", "action": …}`,
+   die Grundlinie bei jeder Neuberechnung (alle 10 s) als Binärrahmen.
 
 Binärformat siehe Kopfkommentar in `engine.py` (Kopf 24 Byte, danach float32‑Felder).
 Max‑Hold wird im Browser geführt, damit jeder Nutzer ihn unabhängig zurücksetzen kann.
@@ -116,23 +122,75 @@ setzen. In `config.validate()` muss der neue Typ zugelassen werden.
 Geplante Quellen: direkte libhackrf‑Anbindung (schneller, ohne Subprozess), SoapySDR
 (andere Empfänger) und I/Q‑Aufnahme.
 
-## Erweiterungspunkt 2: Detektor *(ab 0.3.0)*
+## Erweiterungspunkt 2: Detektor und Klassifizierer
 
-Vorgesehene Schnittstelle:
+Die Überwachung (`monitor.py`) hängt als `sweep_handler` an der Engine. Je Sweep
+
+1. aktualisiert sie die **Grundlinie** (`baseline.py`): 10‑s‑Schlitze mit
+   Reservoir‑Stichprobe (höchstens 64 Sweeps), daraus der Median je Bin. Über einen
+   Ringpuffer (Standard 60 min = 360 Schlitze) wird das Perzentil gebildet (Standard 50 %).
+   Bins mit laufendem Ereignis werden im Schlitz nicht berücksichtigt, damit ein erkannter
+   Störer nicht „eingelernt“ wird. Die Grundlinie wird mit Ringpuffer in
+   `data/baseline.npz` gesichert (nach der Lernphase, alle 10 min, beim Beenden) und beim
+   Start übernommen, wenn Raster, Verstärkung und Zeitfenster passen.
+2. gibt den Sweep nach der Lernphase an alle **Detektoren** weiter (Kontext: Raster,
+   Grundlinie, Ausschlussmaske, Parameter, Verstärkung).
+3. lässt beendete Ereignisse von allen **Klassifizierern** um Vermutungen ergänzen.
+
+Schnittstellen (`detectors/base.py`):
 
 ```python
-class Detector(Protocol):
+class Detector(abc.ABC):
     name: str
-    def on_sweep(self, sweep: Sweep, baseline: Baseline) -> list[EventUpdate]: ...
+    def on_sweep(self, sweep: Sweep, ctx: DetectorContext) -> list[EventUpdate]: ...
+    def busy_mask(self, num_bins: int) -> np.ndarray: ...   # Bins mit laufendem Ereignis
+    def reset(self) -> list[EventUpdate]: ...               # z. B. bei neuer Lernphase
 
-class Classifier(Protocol):          # Stufe 3: Signaleinordnung
+class Classifier(abc.ABC):          # Stufe 3: Signaleinordnung
     name: str
-    def classify(self, event: Event, snapshots: list[Sweep]) -> Guess | None: ...
-    # Guess(signal_type="microwave", confidence=0.7) – wird als Vermutung angezeigt
+    def classify(self, event: Event, ctx: DetectorContext) -> Guess | None: ...
+
+# EventUpdate.kind: "started" | "updated" | "ended" | "merged"
+# Guess(signal_type="Mikrowelle", confidence=0.7, detail="…") – wird als Vermutung angezeigt
 ```
 
-Der Schwellwert‑Detektor aus Stufe 2 ist der erste `Detector`. Klassifizierer aus Stufe 3
-(WLAN, Bluetooth, Mikrowelle, Dauerträger, Breitband) ergänzen fertige Ereignisse.
+Beispiel für einen Klassifizierer aus Stufe 3:
+
+```python
+# stoersucher/detectors/mikrowelle.py
+from .base import Classifier, Guess, register_classifier
+
+@register_classifier("mikrowelle")
+class Mikrowelle(Classifier):
+    def classify(self, event, ctx):
+        breit = event.bandwidth_hz > 10e6
+        lage = 2440e6 <= event.f_center_hz <= 2470e6
+        if breit and lage and 0.3 < event.duty_cycle < 0.8:
+            return Guess("Mikrowelle", 0.6, "breit um 2450 MHz, getaktet")
+        return None
+```
+
+Danach in `detectors/__init__.py` importieren und in der Konfiguration
+`[monitor] classifiers = ["mikrowelle"]` eintragen. Ein weiterer Detektor wird ebenso mit
+`@register_detector("name")` registriert und unter `detectors` eingetragen.
+
+### Schwellwert-Detektor (Stufe 2)
+
+- Je Takt (0,5 s) Mittelwert je Bin über die letzten 2 s (`smoothing_s`). Das glättet
+  normalen WLAN‑Verkehr, während getaktete Störer (Mikrowelle) sichtbar bleiben.
+- Auffällig: Mittelwert > Grundlinie + `threshold_db`. In laufenden Bereichen gilt
+  `threshold_db − hysteresis_db` (**Hysterese**).
+- Auffällige Bins mit Lücken ≤ `merge_gap_bins` ergeben einen Bereich. Bereiche, die den
+  bisherigen Gesamtbereich einer Spur überlappen (Toleranz 1 MHz), gehören zu dieser Spur.
+  Wandernde Störer bleiben so ein Ereignis. Wachsen zwei laufende Ereignisse zusammen,
+  geht das jüngere im älteren auf (`merged`).
+- Ereignis ab `min_duration_s`. Es endet erst, wenn es länger als `gap_tolerance_s` nicht
+  mehr gesehen wurde (**Lückentoleranz**).
+- Je Sweep: Spitzenpegel mit Spektrum‑Schnappschuss und Tastverhältnis (Anteil der Sweeps
+  mit Überschreitung bis zum letzten Auftreten).
+
+Ausschlussbereiche (`[monitor] exclusions`) werden als Maske an die Detektoren übergeben.
+Dort wird nichts gemeldet, die Grundlinie lernt aber weiter.
 
 ## Erweiterungspunkt 3: Kanalraster
 

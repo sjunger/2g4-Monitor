@@ -3,9 +3,10 @@
 Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑ISM‑Band**
 (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als Empfänger.
 
-> **Stand: Version 0.2.0** – Datenquellen (HackRF, Simulator, Aufzeichnung) und
-> Weboberfläche mit Live-Spektrum und Wasserfall. Dauerüberwachung, Ereigniserkennung
-> und Verlauf folgen in den nächsten Versionen (siehe [CHANGELOG](CHANGELOG.md)).
+> **Stand: Version 0.3.0** – Datenquellen (HackRF, Simulator, Aufzeichnung),
+> Weboberfläche mit Live-Spektrum und Wasserfall, Grundlinie mit Lernphase und
+> Ereigniserkennung. Dauerhafte Speicherung, Verlauf und CSV-Export folgen in 0.4.0
+> (siehe [CHANGELOG](CHANGELOG.md)).
 
 **Nur Empfang.** Die Software enthält keinerlei Sendefunktion. Die Antennenspeisung
 (Bias‑Tee) ist immer ausgeschaltet. Pegel sind **relative Werte in dB**, keine
@@ -133,8 +134,8 @@ Weitere Optionen: `python -m stoersucher --help`. Beenden mit Strg+C.
 
 ## Bedienung
 
-Die Oberfläche hat vier Reiter: **Live**, **Ereignisse**, **Verlauf** (beide ab 0.3/0.4)
-und **Einstellungen**. Oben zeigt der Statusbereich jederzeit Quelle, Sweeps/s,
+Die Oberfläche hat vier Reiter: **Live**, **Ereignisse**, **Verlauf** (ab 0.4) und
+**Einstellungen**. Oben zeigt der Statusbereich jederzeit Quelle, Sweeps/s,
 Verstärkung, Überwachung und Lernphase.
 
 **Live:**
@@ -154,6 +155,32 @@ Verstärkung, Überwachung und Lernphase.
   bleiben.
 
 Auf dem Smartphone sind Zoom und Pegel hinter „Ansicht ▾“ eingeklappt.
+
+*Grundlinie* (grün) und *Schwelle* (grün gestrichelt) lassen sich einblenden. Laufende
+Ereignisse sind rot hinterlegt, Ausschlussbereiche grau schraffiert.
+
+**Überwachung:**
+
+1. Nach dem Start lernt die Software die **Grundlinie** (typischer Pegel je Frequenz).
+   Die Lernphase dauert standardmäßig 10 Minuten, der Fortschritt steht im Statusbereich.
+   Während der Lernphase sollte der gesuchte Störer möglichst *nicht* aktiv sein.
+2. Danach entsteht ein **Ereignis**, wenn der Pegel (über 2 s geglättet) die Grundlinie
+   um mindestens 10 dB für mindestens 2 s überschreitet. Kurze Aussetzer bis 3 s gehören
+   noch zum selben Ereignis.
+3. Die Grundlinie passt sich laufend an (Median über die letzten 60 Minuten). Sie wird
+   gespeichert und nach einem Neustart weiterverwendet.
+4. Während der Überwachung bleibt die Verstärkung fest. Wird sie geändert, beginnt nach
+   einer Rückfrage eine neue Lernphase.
+5. Bekannte Signale wie das **eigene WLAN** als Ausschlussbereich eintragen
+   (*Einstellungen → Überwachung*, „+ WLAN‑Kanal …“, oder in der Ereignisansicht
+   „Als Ausschlussbereich übernehmen“).
+
+**Ereignisse:** Liste aller Ereignisse seit Programmstart, sortierbar per Klick auf die
+Spaltenköpfe. Laufende Ereignisse sind mit ● markiert, die Zahl laufender Ereignisse
+steht am Reiter. Ein Klick zeigt die Details mit Spektrum‑Schnappschuss zum
+Spitzenzeitpunkt. „Im Live‑Spektrum zeigen“ zoomt auf den Bereich und setzt einen
+Marker. Das Tastverhältnis (Anteil der Sweeps mit Überschreitung) hilft bei der
+Einordnung: Dauerträger ≈ 100 %, Mikrowelle ≈ 50–90 %, WLAN‑Verkehr meist < 40 %.
 
 **Cookie:** Nach Einwilligung speichert die Oberfläche Reiter, Kurven, Raster, Zoom,
 Pegelbereich und Farbschema für 7 Tage. Ohne Einwilligung wird nichts gespeichert.
@@ -180,6 +207,13 @@ Wichtige Werte:
 | `display` | `max_fps` | 10 | Bildrate der Live-Anzeige |
 | `display` | `waterfall_minutes` | 5 | Zeitraum des Wasserfalls |
 | `display` | `calibration_offset_db` | 0 | Kalibrier-Offset (Kennzeichnung „geschätzt kalibriert“) |
+| `monitor` | `enabled` | true | Dauerüberwachung ein/aus |
+| `monitor` | `learning_minutes` | 10 | Lernphase |
+| `monitor` | `window_minutes` / `percentile` | 60 / 50 | Zeitfenster und Perzentil der Grundlinie |
+| `monitor` | `threshold_db` / `min_duration_s` | 10 / 2 | Ereignis: X dB über Grundlinie für T Sekunden |
+| `monitor` | `hysteresis_db` / `gap_tolerance_s` | 3 / 3 | Hysterese und Lückentoleranz |
+| `monitor` | `exclusions` | [] | Ausschlussbereiche, z. B. `[{ f_low_mhz = 2427.0, f_high_mhz = 2447.0, label = "Eigenes WLAN" }]` |
+| `storage` | `data_dir` | data | Ablage der Grundlinie (`baseline.npz`) |
 | `web` | `host` / `port` | 127.0.0.1 / 8240 | Adresse der Oberfläche (`0.0.0.0` = Heimnetz, Zugangsschutz folgt in 0.5) |
 
 **Hinweis zum Vorverstärker:** Die maximale Eingangsleistung des HackRF beträgt ca.
@@ -204,6 +238,8 @@ tatsächlich 238,095 kHz, also 420 Bins für 100 MHz.
 | „Programm 'hackrf_sweep' nicht gefunden“ | HackRF‑Programme installieren bzw. `hackrf_sweep_path` setzen. |
 | Oberfläche zeigt „Server getrennt“ | Programm läuft nicht mehr oder Netzwerk unterbrochen. Die Oberfläche verbindet sich automatisch neu. |
 | Port 8240 belegt | Läuft schon eine Instanz? Sonst anderen Port mit `--port` wählen. |
+| Sehr viele Ereignisse bei WLAN‑Kanälen | Normaler WLAN‑Verkehr bei hoher Last. Eigenes WLAN ausschließen, ggf. Schwelle erhöhen. |
+| Störer wird nicht erkannt | Lief er während der Lernphase? Dann „Grundlinie neu lernen“, wenn er aus ist. Häufige Störer: Perzentil senken (z. B. 30 %). |
 | „Keine Daten von hackrf_sweep“ | Gerät hängt. Abziehen und wieder anstecken. Die Software startet den Prozess neu. |
 
 Protokolle liegen in `logs/stoersucher.log` (rotierend).
