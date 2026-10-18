@@ -3,9 +3,9 @@
 Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑ISM‑Band**
 (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als Empfänger.
 
-> **Stand: Version 0.1.0** – Grundgerüst mit Datenquellen (HackRF, Simulator,
-> Aufzeichnung) und Konsolenausgabe. Weboberfläche, Dauerüberwachung und
-> Ereigniserkennung folgen in den nächsten Versionen (siehe [CHANGELOG](CHANGELOG.md)).
+> **Stand: Version 0.2.0** – Datenquellen (HackRF, Simulator, Aufzeichnung) und
+> Weboberfläche mit Live-Spektrum und Wasserfall. Dauerüberwachung, Ereigniserkennung
+> und Verlauf folgen in den nächsten Versionen (siehe [CHANGELOG](CHANGELOG.md)).
 
 **Nur Empfang.** Die Software enthält keinerlei Sendefunktion. Die Antennenspeisung
 (Bias‑Tee) ist immer ausgeschaltet. Pegel sind **relative Werte in dB**, keine
@@ -91,7 +91,7 @@ python3 -m venv .venv
 
 Unter Windows heißt der Pfad `.venv\Scripts\pip` bzw. `.venv\Scripts\python`.
 
-## Inbetriebnahme (Version 0.1.0)
+## Inbetriebnahme
 
 Ohne Hardware mit dem Simulator:
 
@@ -99,17 +99,17 @@ Ohne Hardware mit dem Simulator:
 .venv/bin/python -m stoersucher --source simulator
 ```
 
-Mit zugeschaltetem Störer (Mikrowelle, Dauerträger oder Breitband):
-
-```bash
-.venv/bin/python -m stoersucher --source simulator --interferer microwave
-```
+Dann im Browser öffnen: <http://localhost:8240/>
 
 Mit dem HackRF:
 
 ```bash
 .venv/bin/python -m stoersucher --source hackrf
 ```
+
+Ohne Kommandozeilenoptionen gilt die Quelle aus `stoersucher.toml`. Sie lässt sich auch in
+der Oberfläche unter *Einstellungen → Datenquelle* umschalten. Werden Optionen wie
+`--source` angegeben, speichert die Oberfläche Änderungen nur bis zum Neustart.
 
 Eine Aufzeichnung abspielen:
 
@@ -123,7 +123,40 @@ Eigene Aufzeichnung erstellen (nur Empfang, Antennenspeisung aus):
 hackrf_sweep -f 2400:2500 -w 250000 -l 16 -g 20 -a 0 -p 0 -r aufnahme.txt
 ```
 
+Nur Konsolenausgabe ohne Webserver:
+
+```bash
+.venv/bin/python -m stoersucher --source hackrf --dump
+```
+
 Weitere Optionen: `python -m stoersucher --help`. Beenden mit Strg+C.
+
+## Bedienung
+
+Die Oberfläche hat vier Reiter: **Live**, **Ereignisse**, **Verlauf** (beide ab 0.3/0.4)
+und **Einstellungen**. Oben zeigt der Statusbereich jederzeit Quelle, Sweeps/s,
+Verstärkung, Überwachung und Lernphase.
+
+**Live:**
+
+- *Kurven:* Aktuell (grau), Mittel (gleitender Mittelwert), Max-Hold (orange, mit
+  „↺ Max“ zurücksetzen).
+- *Raster:* WLAN‑Kanäle 1–13, Bluetooth (BLE‑Advertising 37/38/39 hervorgehoben),
+  Zigbee 11–26, QO‑100‑Uplink. Die Cursoranzeige nennt die Kanäle an der Mausposition.
+- *Marker:* Klick bzw. Tippen setzt einen Marker. Seine Werte stehen unter dem Spektrum
+  und werden laufend aktualisiert. Erneutes Tippen entfernt ihn.
+- *Zoom:* Am Desktop mit Ziehen, Mausrad oder Doppelklick (Gesamtansicht), am Smartphone
+  mit zwei Fingern (Wischen verschiebt), alternativ über die Eingabefelder.
+- *Pegel:* Anzeigebereich in dB, „Auto“ passt ihn an die aktuellen Werte an.
+- *Standbild:* hält die Anzeige an, die Daten laufen im Hintergrund weiter.
+- *Wasserfall:* neueste Zeile oben, Zeitraum in den Einstellungen (Standard 5 Minuten).
+  Jede Zeile zeigt das Maximum ihres Zeitintervalls, damit kurze Störungen sichtbar
+  bleiben.
+
+Auf dem Smartphone sind Zoom und Pegel hinter „Ansicht ▾“ eingeklappt.
+
+**Cookie:** Nach Einwilligung speichert die Oberfläche Reiter, Kurven, Raster, Zoom,
+Pegelbereich und Farbschema für 7 Tage. Ohne Einwilligung wird nichts gespeichert.
 
 ## Konfiguration
 
@@ -143,6 +176,11 @@ Wichtige Werte:
 | `sweep` | `lna_gain_db` | 16 | LNA 0–40 dB in 8‑dB‑Schritten |
 | `sweep` | `vga_gain_db` | 20 | VGA 0–62 dB in 2‑dB‑Schritten |
 | `sweep` | `amp_enable` | false | Vorverstärker (siehe Hinweis) |
+| `display` | `averaging_sweeps` | 20 | Mittelung über ca. N Sweeps |
+| `display` | `max_fps` | 10 | Bildrate der Live-Anzeige |
+| `display` | `waterfall_minutes` | 5 | Zeitraum des Wasserfalls |
+| `display` | `calibration_offset_db` | 0 | Kalibrier-Offset (Kennzeichnung „geschätzt kalibriert“) |
+| `web` | `host` / `port` | 127.0.0.1 / 8240 | Adresse der Oberfläche (`0.0.0.0` = Heimnetz, Zugangsschutz folgt in 0.5) |
 
 **Hinweis zum Vorverstärker:** Die maximale Eingangsleistung des HackRF beträgt ca.
 ‑5 dBm. Bei starken Signalen in der Nähe ein Dämpfungsglied verwenden.
@@ -164,6 +202,8 @@ tatsächlich 238,095 kHz, also 420 Bins für 100 MHz.
 | „Kein Zugriff auf den HackRF“ | Anderes Programm (z. B. SDRangel) nutzt das Gerät, oder es fehlen udev‑Rechte (Linux). |
 | „USB‑Fehler“ | Wackelkontakt, USB‑Hub ohne eigene Stromversorgung, zu langes Kabel. |
 | „Programm 'hackrf_sweep' nicht gefunden“ | HackRF‑Programme installieren bzw. `hackrf_sweep_path` setzen. |
+| Oberfläche zeigt „Server getrennt“ | Programm läuft nicht mehr oder Netzwerk unterbrochen. Die Oberfläche verbindet sich automatisch neu. |
+| Port 8240 belegt | Läuft schon eine Instanz? Sonst anderen Port mit `--port` wählen. |
 | „Keine Daten von hackrf_sweep“ | Gerät hängt. Abziehen und wieder anstecken. Die Software startet den Prozess neu. |
 
 Protokolle liegen in `logs/stoersucher.log` (rotierend).

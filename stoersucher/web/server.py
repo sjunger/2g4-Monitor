@@ -1,0 +1,221 @@
+"""Webserver (aiohttp): liefert die Oberfläche, die REST-API und den WebSocket.
+
+REST-API:
+    GET  /api/version        Versionsnummer
+    GET  /api/status         Status von Quelle, Überwachung, Clients
+    GET  /api/config         Konfiguration (Passwörter maskiert)
+    PUT  /api/config         Änderungen übernehmen, z. B. {"sweep": {"lna_gain_db": 24}}
+    GET  /api/channelplans   Kanalraster
+    POST /api/simulator      Störer im Simulator umschalten {"interferer": "microwave"}
+WebSocket:
+    GET  /ws                 Live-Daten (JSON-Text und Binärrahmen, siehe engine.py)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import logging
+from pathlib import Path
+
+from aiohttp import WSMsgType, web
+
+from .. import APP_NAME, __version__
+from ..channels import get_plans
+from ..config import ConfigError
+from ..engine import Client, Engine
+
+log = logging.getLogger(__name__)
+
+STATIC_DIR = Path(__file__).parent / "static"
+ENGINE_KEY = web.AppKey("engine", Engine)
+
+# Favicon: stilisierte Antenne mit Funkwellen und Spektrum (auch inline in index.html)
+FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    '<rect width="64" height="64" rx="12" fill="#0f172a"/>'
+    '<path d="M6 52 L14 46 L20 49 L26 30 L30 44 L34 14 L38 42 L42 34 L48 47 L58 50" '
+    'fill="none" stroke="#22d3ee" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>'
+    '<circle cx="34" cy="14" r="5" fill="#f97316"/>'
+    '</svg>'
+)
+
+# Keine externen Ressourcen zulassen (die Oberfläche ist vollständig eigenständig)
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'")
+
+# Abschnitte, die über die API geändert werden dürfen
+EDITABLE_SECTIONS = {"source", "sweep", "simulator", "display", "web", "storage"}
+SECRET_KEYS = {("web", "password"), ("web", "api_token")}
+
+
+@web.middleware
+async def security_headers(request: web.Request, handler):
+    try:
+        resp = await handler(request)
+    except web.HTTPException as exc:
+        if request.path.startswith("/api/"):
+            resp = web.json_response({"error": exc.reason}, status=exc.status)
+        else:
+            raise
+    if not isinstance(resp, web.WebSocketResponse):
+        resp.headers.setdefault("Content-Security-Policy", CSP)
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    return resp
+
+
+_index_cache: dict[str, object] = {"mtime": None, "html": ""}
+
+
+def _index_html() -> str:
+    """index.html laden (bei geänderter Datei neu – praktisch bei der Entwicklung)."""
+    path = STATIC_DIR / "index.html"
+    mtime = path.stat().st_mtime
+    if _index_cache["mtime"] != mtime:
+        html = path.read_text(encoding="utf-8")
+        _index_cache["html"] = html.replace("__VERSION__", __version__)
+        _index_cache["mtime"] = mtime
+    return str(_index_cache["html"])
+
+
+async def index(request: web.Request) -> web.Response:
+    html = _index_html()
+    return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+async def favicon(request: web.Request) -> web.Response:
+    return web.Response(text=FAVICON_SVG, content_type="image/svg+xml",
+                        headers={"Cache-Control": "max-age=86400"})
+
+
+async def api_version(request: web.Request) -> web.Response:
+    return web.json_response({"name": APP_NAME, "version": __version__})
+
+
+async def api_status(request: web.Request) -> web.Response:
+    return web.json_response(request.app[ENGINE_KEY].status())
+
+
+def _public_config(engine: Engine) -> dict:
+    data = copy.deepcopy(engine.cfg.to_dict())
+    for section, key in SECRET_KEYS:
+        data[section][key + "_set"] = bool(data[section].pop(key, ""))
+    return data
+
+
+async def api_config_get(request: web.Request) -> web.Response:
+    return web.json_response(_public_config(request.app[ENGINE_KEY]))
+
+
+async def api_config_put(request: web.Request) -> web.Response:
+    engine = request.app[ENGINE_KEY]
+    try:
+        changes = await request.json()
+    except ValueError:
+        return web.json_response({"error": "Ungültiges JSON"}, status=400)
+    if not isinstance(changes, dict) or not all(isinstance(v, dict) for v in changes.values()):
+        return web.json_response({"error": "Erwartet: {abschnitt: {schlüssel: wert}}"}, status=400)
+    for section, values in changes.items():
+        if section not in EDITABLE_SECTIONS:
+            return web.json_response({"error": f"Abschnitt nicht änderbar: {section}"}, status=400)
+        for key in values:
+            if (section, key) in SECRET_KEYS:
+                # Zugangsschutz wird ab Version 0.5.0 gesondert verwaltet
+                return web.json_response({"error": f"{section}.{key} ist hier nicht änderbar"}, status=400)
+    try:
+        notes = await engine.apply_config(changes)
+    except ConfigError as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    return web.json_response({"ok": True, "notes": notes, "config": _public_config(engine)})
+
+
+async def api_channelplans(request: web.Request) -> web.Response:
+    return web.json_response([p.to_dict() for p in get_plans()])
+
+
+async def api_simulator(request: web.Request) -> web.Response:
+    engine = request.app[ENGINE_KEY]
+    try:
+        body = await request.json()
+        engine.set_interferer(str(body.get("interferer", "")))
+    except (ValueError, AttributeError) as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+    return web.json_response({"ok": True, "interferer": engine.cfg["simulator"]["interferer"]})
+
+
+async def websocket(request: web.Request) -> web.WebSocketResponse:
+    engine = request.app[ENGINE_KEY]
+    ws = web.WebSocketResponse(heartbeat=20, max_msg_size=1 << 20)
+    await ws.prepare(request)
+    client = Client()
+    peer = request.remote
+    log.info("WebSocket verbunden", extra={"peer": peer})
+
+    async def sender() -> None:
+        while True:
+            msg = await client.queue.get()
+            if isinstance(msg, bytes):
+                await ws.send_bytes(msg)
+            else:
+                await ws.send_str(msg)
+
+    send_task = asyncio.create_task(sender())
+    engine.add_client(client)
+    try:
+        async for msg in ws:
+            if msg.type == WSMsgType.TEXT and msg.data == "ping":
+                await ws.send_str('{"type":"pong"}')
+            elif msg.type == WSMsgType.ERROR:
+                break
+    finally:
+        engine.remove_client(client)
+        send_task.cancel()
+        try:
+            await send_task
+        except (asyncio.CancelledError, ConnectionResetError, RuntimeError):
+            pass
+        log.info("WebSocket getrennt", extra={"peer": peer, "verworfen": client.dropped})
+    return ws
+
+
+def create_app(engine: Engine) -> web.Application:
+    app = web.Application(middlewares=[security_headers])
+    app[ENGINE_KEY] = engine
+    _index_html()  # beim Start prüfen, dass die Datei vorhanden ist
+    app.router.add_get("/", index)
+    app.router.add_get("/favicon.ico", favicon)
+    app.router.add_get("/favicon.svg", favicon)
+    app.router.add_get("/api/version", api_version)
+    app.router.add_get("/api/status", api_status)
+    app.router.add_get("/api/config", api_config_get)
+    app.router.add_put("/api/config", api_config_put)
+    app.router.add_get("/api/channelplans", api_channelplans)
+    app.router.add_post("/api/simulator", api_simulator)
+    app.router.add_get("/ws", websocket)
+
+    async def on_startup(app: web.Application) -> None:
+        await engine.start()
+
+    async def on_cleanup(app: web.Application) -> None:
+        await engine.stop()
+
+    app.on_startup.append(on_startup)
+    app.on_cleanup.append(on_cleanup)
+    return app
+
+
+async def run_server(engine: Engine, host: str, port: int) -> None:
+    """Server starten und laufen lassen, bis die Task abgebrochen wird."""
+    app = create_app(engine)
+    runner = web.AppRunner(app, access_log=None)
+    await runner.setup()
+    site = web.TCPSite(runner, host, port)
+    await site.start()
+    shown = "localhost" if host in ("127.0.0.1", "::1") else host
+    log.info("Weboberfläche bereit", extra={"url": f"http://{shown}:{port}/"})
+    print(f"{APP_NAME} {__version__} – Weboberfläche: http://{shown}:{port}/  (Strg+C beendet)", flush=True)
+    try:
+        await asyncio.Event().wait()
+    finally:
+        await runner.cleanup()

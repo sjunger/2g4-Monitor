@@ -1,0 +1,371 @@
+"""Engine: verbindet Quelle, Live-Anzeige und (später) Grundlinie, Detektoren und Speicher.
+
+Datenfluss::
+
+    Quelle --Sweep--> Engine._on_sweep --> Mittelwert, Spitzen, Wasserfallpuffer
+                                      \\--> sweep_handlers (ab 0.3: Grundlinie/Detektoren)
+    Takt (max_fps) --> Bild (aktuell, Spitze seit letztem Bild, Mittelwert) --> alle Clients
+
+Binärformat an die Oberfläche (little endian, Kopf 24 Byte):
+
+    u8 kind | 3 Byte frei | u32 seq | f64 timestamp | u32 n | 4 Byte frei | Daten …
+
+    kind 1 = Bild:            float32[n] aktuell, float32[n] Spitze, float32[n] Mittelwert
+    kind 2 = Wasserfallzeile: float32[n]
+    kind 3 = Wasserfallverlauf: seq = Anzahl Zeilen m; f64[m] Zeitstempel, float32[m·n]
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import struct
+import time
+from typing import Callable
+
+import numpy as np
+
+from . import __version__
+from .config import Config
+from .model import FrequencyAxis, SourceStatus, Sweep, SweepSettings
+from .sources import SweepSource, create_source
+from .sources.simulator import INTERFERER_TYPES, SimulatorSource
+
+log = logging.getLogger(__name__)
+
+KIND_FRAME = 1
+KIND_WF_ROW = 2
+KIND_WF_HISTORY = 3
+_HEADER = struct.Struct("<B3xIdI4x")  # 24 Byte
+
+WATERFALL_ROWS = 600
+
+SweepHandler = Callable[[Sweep], None]
+
+
+def pack(kind: int, seq: int, ts: float, n: int, *arrays: np.ndarray) -> bytes:
+    return _HEADER.pack(kind, seq, ts, n) + b"".join(np.ascontiguousarray(a).tobytes() for a in arrays)
+
+
+class WaterfallBuffer:
+    """Ringpuffer für den Wasserfall. Eine Zeile = Maximum aller Sweeps im Zeilenintervall,
+    damit kurze Bursts sichtbar bleiben. Die Zeilenzahl ist fest, das Intervall ergibt sich
+    aus dem gewünschten Zeitraum."""
+
+    def __init__(self, axis: FrequencyAxis, minutes: float, rows: int = WATERFALL_ROWS):
+        self.axis = axis
+        self.rows = rows
+        self.minutes = minutes
+        self.row_s = minutes * 60.0 / rows
+        self.data = np.zeros((rows, axis.num_bins), dtype=np.float32)
+        self.ts = np.zeros(rows, dtype=np.float64)
+        self.count = 0
+        self.head = 0  # nächste Schreibposition
+        self._acc: np.ndarray | None = None
+        self._acc_start: float | None = None
+
+    def add(self, sweep: Sweep) -> tuple[float, np.ndarray] | None:
+        """Sweep aufnehmen; gibt eine fertige Zeile (Zeitstempel, Pegel) zurück oder ``None``."""
+        if self._acc is None:
+            self._acc = sweep.levels_db.copy()
+            self._acc_start = sweep.timestamp
+        else:
+            np.maximum(self._acc, sweep.levels_db, out=self._acc)
+        assert self._acc_start is not None
+        if sweep.timestamp - self._acc_start >= self.row_s:
+            row, ts = self._acc, sweep.timestamp
+            self.data[self.head] = row
+            self.ts[self.head] = ts
+            self.head = (self.head + 1) % self.rows
+            self.count = min(self.count + 1, self.rows)
+            self._acc = None
+            return ts, row
+        return None
+
+    def history(self) -> tuple[np.ndarray, np.ndarray]:
+        """Zeilen chronologisch (älteste zuerst)."""
+        if self.count < self.rows:
+            return self.ts[: self.count].copy(), self.data[: self.count].copy()
+        idx = np.r_[self.head:self.rows, 0:self.head]
+        return self.ts[idx], self.data[idx]
+
+
+class Client:
+    """Eine WebSocket-Verbindung mit eigener Sendewarteschlange.
+
+    Ist die Warteschlange voll (langsamer Client, z. B. Smartphone im WLAN), wird die
+    älteste Nachricht verworfen – die Anzeige bleibt aktuell statt zu verzögern."""
+
+    def __init__(self, maxsize: int = 32):
+        self.queue: asyncio.Queue = asyncio.Queue(maxsize=maxsize)
+        self.dropped = 0
+
+    def offer(self, msg: bytes | str) -> None:
+        try:
+            self.queue.put_nowait(msg)
+        except asyncio.QueueFull:
+            try:
+                self.queue.get_nowait()
+                self.dropped += 1
+            except asyncio.QueueEmpty:
+                pass
+            self.queue.put_nowait(msg)
+
+
+class Engine:
+    def __init__(self, cfg: Config):
+        self.cfg = cfg
+        self.source: SweepSource | None = None
+        self.axis: FrequencyAxis | None = None
+        self.clients: set[Client] = set()
+        self.sweep_handlers: list[SweepHandler] = []
+        self.started_at = time.time()
+        self._latest: Sweep | None = None
+        self._peak: np.ndarray | None = None
+        self._avg: np.ndarray | None = None
+        self._dirty = False
+        self._frame_seq = 0
+        self.waterfall: WaterfallBuffer | None = None
+        self._tasks: list[asyncio.Task] = []
+        self._source_task: asyncio.Task | None = None
+
+    # --- Lebenszyklus ---------------------------------------------------------
+
+    async def start(self) -> None:
+        self._start_source()
+        self._tasks = [
+            asyncio.create_task(self._frame_ticker(), name="frame-ticker"),
+            asyncio.create_task(self._status_ticker(), name="status-ticker"),
+        ]
+
+    async def stop(self) -> None:
+        await self._stop_source()
+        for t in self._tasks:
+            t.cancel()
+        for t in self._tasks:
+            try:
+                await t
+            except asyncio.CancelledError:
+                pass
+        self._tasks = []
+
+    def _start_source(self) -> None:
+        self.source = create_source(self.cfg)
+        self.source.add_status_listener(lambda st: self.broadcast_json(self.status_message()))
+        self._source_task = asyncio.create_task(self._run_source(self.source), name="source")
+
+    async def _stop_source(self) -> None:
+        if self.source:
+            await self.source.stop()
+        if self._source_task:
+            try:
+                await asyncio.wait_for(self._source_task, timeout=5)
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                self._source_task.cancel()
+            self._source_task = None
+
+    async def _run_source(self, source: SweepSource) -> None:
+        try:
+            async for sweep in source.stream():
+                self._on_sweep(sweep)
+        except Exception:
+            log.exception("Quelle unerwartet beendet")
+
+    # --- Verarbeitung -----------------------------------------------------------
+
+    def _reset_axis(self, axis: FrequencyAxis) -> None:
+        self.axis = axis
+        self._peak = None
+        self._avg = None
+        self.waterfall = WaterfallBuffer(axis, self.cfg["display"]["waterfall_minutes"])
+        log.info("Neues Frequenzraster in der Anzeige", extra={"bins": axis.num_bins})
+        self.broadcast_json(self.axis_message())
+
+    def _on_sweep(self, sweep: Sweep) -> None:
+        if sweep.axis != self.axis:
+            self._reset_axis(sweep.axis)
+        lv = sweep.levels_db
+        self._latest = sweep
+        if self._peak is None:
+            self._peak = lv.copy()
+        else:
+            np.maximum(self._peak, lv, out=self._peak)
+        if self._avg is None:
+            self._avg = lv.copy()
+        else:
+            alpha = 1.0 / max(1, self.cfg["display"]["averaging_sweeps"])
+            self._avg += alpha * (lv - self._avg)
+        self._dirty = True
+
+        assert self.waterfall is not None
+        row = self.waterfall.add(sweep)
+        if row is not None:
+            ts, levels = row
+            self.broadcast_bytes(pack(KIND_WF_ROW, sweep.seq, ts, len(levels), levels))
+
+        for handler in self.sweep_handlers:
+            try:
+                handler(sweep)
+            except Exception:
+                log.exception("Fehler in Sweep-Verarbeitung")
+
+    def build_frame(self) -> bytes | None:
+        if not self._dirty or self._latest is None or self._peak is None or self._avg is None:
+            return None
+        s = self._latest
+        self._frame_seq += 1
+        data = pack(KIND_FRAME, self._frame_seq, s.timestamp, s.axis.num_bins, s.levels_db, self._peak, self._avg)
+        self._peak = None  # Spitze gilt jeweils seit dem letzten Bild
+        self._dirty = False
+        return data
+
+    async def _frame_ticker(self) -> None:
+        while True:
+            await asyncio.sleep(1.0 / self.cfg["display"]["max_fps"])
+            if not self.clients:
+                self._peak = None
+                self._dirty = False
+                continue
+            frame = self.build_frame()
+            if frame is not None:
+                self.broadcast_bytes(frame)
+
+    async def _status_ticker(self) -> None:
+        while True:
+            await asyncio.sleep(1.0)
+            if self.clients:
+                self.broadcast_json(self.status_message())
+
+    # --- Clients -----------------------------------------------------------------
+
+    def add_client(self, client: Client) -> None:
+        self.clients.add(client)
+        client.offer(json.dumps(self.hello_message()))
+        if self.waterfall is not None:
+            ts, data = self.waterfall.history()
+            client.offer(pack(KIND_WF_HISTORY, len(ts), time.time(), self.waterfall.axis.num_bins, ts, data))
+
+    def remove_client(self, client: Client) -> None:
+        self.clients.discard(client)
+
+    def broadcast_bytes(self, data: bytes) -> None:
+        for c in self.clients:
+            c.offer(data)
+
+    def broadcast_json(self, msg: dict) -> None:
+        if not self.clients:
+            return
+        text = json.dumps(msg)
+        for c in self.clients:
+            c.offer(text)
+
+    def notice(self, text: str, level: str = "info") -> None:
+        log.info("Hinweis an Oberfläche: %s", text)
+        self.broadcast_json({"type": "notice", "level": level, "text": text})
+
+    # --- Nachrichten ----------------------------------------------------------------
+
+    def axis_message(self) -> dict:
+        wf = self.waterfall
+        return {
+            "type": "axis",
+            "axis": self.axis.to_dict() if self.axis else None,
+            "waterfall": {"rows": wf.rows, "row_s": wf.row_s, "minutes": wf.minutes} if wf else None,
+        }
+
+    def status(self) -> dict:
+        st: SourceStatus | None = self.source.status if self.source else None
+        return {
+            "version": __version__,
+            "uptime_s": round(time.time() - self.started_at),
+            "source": st.to_dict() if st else None,
+            "clients": len(self.clients),
+            # Überwachung, Grundlinie und Lernphase folgen ab Version 0.3.0
+            "monitoring": {"available": False, "active": False, "learning": None},
+        }
+
+    def status_message(self) -> dict:
+        return {"type": "status", **self.status()}
+
+    def hello_message(self) -> dict:
+        return {
+            "type": "hello",
+            "version": __version__,
+            "display": self.cfg["display"],
+            "source_type": self.cfg["source"]["type"],
+            "interferer": self.cfg["simulator"]["interferer"],
+            **{k: v for k, v in self.axis_message().items() if k != "type"},
+            "status": self.status(),
+        }
+
+    # --- Konfiguration --------------------------------------------------------------
+
+    async def apply_config(self, changes: dict[str, dict]) -> list[str]:
+        """Änderungen übernehmen, speichern und wirksam machen. Gibt Hinweise zurück."""
+        old_settings = SweepSettings.from_config(self.cfg["sweep"])
+        old_source = dict(self.cfg["source"])
+        old_sim = dict(self.cfg["simulator"])
+        old_wf_minutes = self.cfg["display"]["waterfall_minutes"]
+        old_web = dict(self.cfg["web"])
+
+        self.cfg.update(changes)
+        if self.cfg.path:
+            self.cfg.save()
+
+        notes: list[str] = []
+        if not self.cfg.path:
+            notes.append("Nicht dauerhaft gespeichert (Start mit Kommandozeilenoptionen) – gilt bis zum Neustart.")
+        new_settings = SweepSettings.from_config(self.cfg["sweep"])
+        if self.cfg["source"] != old_source or self._sim_needs_restart(old_sim):
+            notes.append("Quelle wird neu gestartet.")
+            await self._stop_source()
+            self.axis = None
+            self._start_source()
+        elif new_settings != old_settings:
+            if new_settings.gain_key != old_settings.gain_key:
+                notes.append("Verstärkung geändert.")
+            notes.append("Empfangsparameter übernommen, Quelle startet neu.")
+            assert self.source is not None
+            await self.source.reconfigure(new_settings)
+            self._avg = None
+            self._peak = None
+            # Max-Hold/Mittelwert in der Oberfläche verwerfen – alte Werte sind nicht vergleichbar
+            self.broadcast_json({"type": "reset", "reason": "settings"})
+        elif self.cfg["simulator"]["interferer"] != old_sim["interferer"]:
+            self.set_interferer(self.cfg["simulator"]["interferer"], persist=False)
+
+        if self.cfg["display"]["waterfall_minutes"] != old_wf_minutes and self.axis is not None:
+            self._reset_axis(self.axis)
+            notes.append("Wasserfall-Zeitraum geändert, Verlauf wurde geleert.")
+        if self.cfg["web"] != old_web:
+            notes.append("Netzwerkeinstellungen werden erst nach einem Neustart wirksam.")
+
+        self.broadcast_json({"type": "config", "display": self.cfg["display"],
+                             "source_type": self.cfg["source"]["type"],
+                             "interferer": self.cfg["simulator"]["interferer"]})
+        for n in notes:
+            self.notice(n)
+        return notes
+
+    def _sim_needs_restart(self, old_sim: dict) -> bool:
+        """Simulator-Parameter außer dem Störer erfordern einen Neustart."""
+        if self.cfg["source"]["type"] != "simulator":
+            return False
+        a = {k: v for k, v in old_sim.items() if k != "interferer"}
+        b = {k: v for k, v in self.cfg["simulator"].items() if k != "interferer"}
+        return a != b
+
+    def set_interferer(self, kind: str, persist: bool = True) -> None:
+        """Störer im Simulator zur Laufzeit umschalten (nur bei Simulator-Quelle)."""
+        if kind not in INTERFERER_TYPES:
+            raise ValueError(f"Unbekannter Störer: {kind}")
+        if not isinstance(self.source, SimulatorSource):
+            raise ValueError("Störer kann nur bei der Simulator-Quelle umgeschaltet werden")
+        self.source.set_interferer(kind)
+        if persist:
+            self.cfg.update({"simulator": {"interferer": kind}})
+            if self.cfg.path:
+                self.cfg.save()
+        self.broadcast_json({"type": "config", "display": self.cfg["display"],
+                             "source_type": self.cfg["source"]["type"], "interferer": kind})

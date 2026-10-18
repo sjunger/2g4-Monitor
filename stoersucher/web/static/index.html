@@ -1,0 +1,1183 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Störsucher 2,4 GHz</title>
+<meta name="description" content="Überwachung des 2,4-GHz-ISM-Bands mit HackRF One – nur Empfang">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f172a'/%3E%3Cpath d='M6 52 L14 46 L20 49 L26 30 L30 44 L34 14 L38 42 L42 34 L48 47 L58 50' fill='none' stroke='%2322d3ee' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/%3E%3Ccircle cx='34' cy='14' r='5' fill='%23f97316'/%3E%3C/svg%3E">
+<style>
+/* ---------- Farben (hell/dunkel) ---------- */
+:root {
+  color-scheme: light;
+  --bg: #f4f6f9; --panel: #ffffff; --panel2: #eef1f5; --border: #d5dbe3;
+  --text: #17202c; --muted: #5d6b7c; --accent: #0e7490; --accent-text: #ffffff;
+  --ok: #15803d; --warn: #b45309; --err: #b91c1c;
+  --plot-bg: #ffffff; --grid: #e3e8ee; --axis: #5d6b7c;
+  --cur: #94a3b8; --avg: #0e7490; --max: #ea580c; --marker: #7c3aed; --sel: rgba(14,116,144,.15);
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 1px 8px rgba(0,0,0,.04);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0f16; --panel: #121822; --panel2: #1a2230; --border: #263142;
+  --text: #dbe3ee; --muted: #8a99ad; --accent: #22d3ee; --accent-text: #04121a;
+  --ok: #4ade80; --warn: #fbbf24; --err: #f87171;
+  --plot-bg: #0a0e14; --grid: #1c2533; --axis: #8a99ad;
+  --cur: #64748b; --avg: #22d3ee; --max: #fb923c; --marker: #c084fc; --sel: rgba(34,211,238,.15);
+  --shadow: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0b0f16; --panel: #121822; --panel2: #1a2230; --border: #263142;
+    --text: #dbe3ee; --muted: #8a99ad; --accent: #22d3ee; --accent-text: #04121a;
+    --ok: #4ade80; --warn: #fbbf24; --err: #f87171;
+    --plot-bg: #0a0e14; --grid: #1c2533; --axis: #8a99ad;
+    --cur: #64748b; --avg: #22d3ee; --max: #fb923c; --marker: #c084fc; --sel: rgba(34,211,238,.15);
+    --shadow: none;
+  }
+}
+
+/* ---------- Grundlayout ---------- */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  min-height: 100vh; display: flex; flex-direction: column;
+  padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+  -webkit-text-size-adjust: 100%;
+}
+button, input, select { font: inherit; color: inherit; }
+a { color: var(--accent); }
+
+header.top {
+  position: sticky; top: 0; z-index: 20;
+  background: var(--panel); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 12px; padding: 8px 16px; flex-wrap: wrap;
+}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 650; font-size: 16px; white-space: nowrap; }
+.brand svg { width: 26px; height: 26px; }
+.status { display: flex; gap: 6px; flex: 1; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.status::-webkit-scrollbar { display: none; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  padding: 3px 9px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--border);
+  font-size: 12.5px; color: var(--muted);
+}
+.chip b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.err { background: var(--err); }
+.icon-btn {
+  border: 1px solid var(--border); background: var(--panel2); border-radius: 8px;
+  width: 34px; height: 34px; display: grid; place-items: center; cursor: pointer; flex: none;
+}
+.icon-btn svg { width: 18px; height: 18px; }
+
+nav.tabs { display: flex; gap: 4px; padding: 8px 16px 0; background: var(--bg); }
+nav.tabs button {
+  border: 1px solid transparent; border-bottom: none; background: transparent; color: var(--muted);
+  padding: 8px 16px; border-radius: 8px 8px 0 0; cursor: pointer; font-weight: 550;
+}
+nav.tabs button[aria-selected="true"] { background: var(--panel); color: var(--text); border-color: var(--border); }
+
+main { flex: 1; padding: 0 16px 12px; }
+section.tab { display: none; background: var(--panel); border: 1px solid var(--border); border-radius: 0 8px 8px 8px; padding: 12px; box-shadow: var(--shadow); }
+section.tab.active { display: block; }
+
+/* ---------- Werkzeugleisten ---------- */
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-bottom: 8px; }
+.group { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.group > .lbl { color: var(--muted); font-size: 12px; margin-right: 2px; }
+.toggle {
+  display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none;
+  padding: 4px 9px; border-radius: 7px; border: 1px solid var(--border); background: var(--panel2); font-size: 13px;
+}
+.toggle input { display: none; }
+.toggle .sw { width: 10px; height: 10px; border-radius: 3px; border: 2px solid currentColor; opacity: .5; }
+.toggle:has(input:checked) { border-color: var(--accent); }
+.toggle:has(input:checked) .sw { background: currentColor; opacity: 1; }
+.btn {
+  border: 1px solid var(--border); background: var(--panel2); border-radius: 7px; padding: 4px 10px;
+  cursor: pointer; font-size: 13px; white-space: nowrap;
+}
+.btn:hover, .icon-btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+.btn.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+input.num { width: 76px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+select.sm { padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+
+/* ---------- Diagramme ---------- */
+.chart { position: relative; width: 100%; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--plot-bg); }
+.chart canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: crosshair; }
+#spec-wrap { height: clamp(220px, 42vh, 620px); }
+#wf-wrap { height: clamp(160px, 34vh, 600px); margin-top: 8px; }
+#wf-info { bottom: auto; top: 6px; }
+.hover-info {
+  position: absolute; bottom: 28px; right: 14px; pointer-events: none; display: none;
+  background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--border);
+  border-radius: 6px; padding: 4px 8px; font-size: 12px; font-variant-numeric: tabular-nums; max-width: 70%;
+}
+.infoline { min-height: 20px; margin: 6px 2px 0; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.infoline b { color: var(--text); }
+.alert { display: none; margin-bottom: 8px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--err); color: var(--err); background: color-mix(in srgb, var(--err) 8%, transparent); }
+.alert.warn { border-color: var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, transparent); }
+
+/* ---------- Einstellungen ---------- */
+.settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+fieldset { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px 12px; margin: 0; min-width: 0; }
+legend { font-weight: 600; padding: 0 6px; }
+.field { display: grid; grid-template-columns: 1fr 150px; align-items: center; gap: 8px; margin: 7px 0; }
+.field > span small { display: block; color: var(--muted); font-size: 11.5px; }
+.field input:not([type=checkbox]), .field select {
+  width: 100%; padding: 5px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel);
+}
+.field input[type=checkbox] { justify-self: start; width: 18px; height: 18px; }
+.actions { display: flex; gap: 8px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.msg { font-size: 13px; }
+.msg.err { color: var(--err); } .msg.ok { color: var(--ok); }
+.placeholder { padding: 40px 12px; text-align: center; color: var(--muted); }
+.placeholder svg { width: 48px; height: 48px; opacity: .5; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 13px; }
+.kv dt { color: var(--muted); } .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+/* ---------- Footer, Banner, Dialog, Meldungen ---------- */
+footer { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); color: var(--muted); font-size: 12.5px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; border-top: 1px solid var(--border); background: var(--panel); }
+footer a { color: var(--muted); }
+#cookie-banner {
+  position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 50;
+  max-width: 720px; margin: 0 auto; background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 6px 30px rgba(0,0,0,.25); padding: 12px 14px; display: none; gap: 10px; align-items: center; flex-wrap: wrap;
+}
+#cookie-banner p { margin: 0; flex: 1 1 320px; font-size: 13px; }
+dialog { border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); max-width: 440px; padding: 16px 18px; }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+dialog h3 { margin: 0 0 8px; color: var(--warn); }
+#toasts { position: fixed; top: 64px; right: 12px; z-index: 60; display: flex; flex-direction: column; gap: 6px; max-width: min(380px, calc(100vw - 24px)); }
+.toast { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 6px; padding: 8px 10px; box-shadow: 0 4px 16px rgba(0,0,0,.18); font-size: 13px; }
+.toast.warn { border-left-color: var(--warn); } .toast.err { border-left-color: var(--err); }
+
+/* ---------- Smartphone ---------- */
+.mobile-only { display: none; }
+@media (max-width: 640px) {
+  .mobile-only { display: inline-block; }
+  .toolbar:not(.open) .opt { display: none; }
+  header.top { padding: 6px 10px; gap: 8px; }
+  .brand span { display: none; }
+  nav.tabs { padding: 6px 8px 0; }
+  nav.tabs button { flex: 1; padding: 8px 4px; font-size: 13px; }
+  main { padding: 0 8px 8px; }
+  section.tab { padding: 8px; border-radius: 0 0 8px 8px; }
+  .field { grid-template-columns: 1fr 130px; }
+  .toolbar { gap: 6px 10px; }
+  .hover-info { max-width: 92%; left: 8px; right: auto; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #spec-wrap { height: 62vh; } #wf-wrap { height: 50vh; }
+  header.top { position: static; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand" title="Störsucher 2,4 GHz">
+    <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#0f172a"/><path d="M6 52 L14 46 L20 49 L26 30 L30 44 L34 14 L38 42 L42 34 L48 47 L58 50" fill="none" stroke="#22d3ee" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="34" cy="14" r="5" fill="#f97316"/></svg>
+    <span>Störsucher 2,4&nbsp;GHz</span>
+  </div>
+  <div class="status" id="status" aria-live="polite">
+    <span class="chip" id="st-source" title="Datenquelle"><i class="dot"></i><b>Verbinde …</b></span>
+    <span class="chip" title="Sweeps pro Sekunde"><b id="st-sps">–</b> Sweeps/s</span>
+    <span class="chip" title="Verstärkung">Verst. <b id="st-gain">–</b></span>
+    <span class="chip" title="Dauerüberwachung"><i class="dot" id="st-mon-dot"></i>Überwachung <b id="st-mon">–</b></span>
+    <span class="chip" title="Lernphase der Grundlinie">Lernphase <b id="st-learn">–</b></span>
+  </div>
+  <button class="icon-btn" id="theme-btn" title="Hell/Dunkel umschalten" aria-label="Hell/Dunkel umschalten">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path id="theme-icon" d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg>
+  </button>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="live" aria-selected="true">Live</button>
+  <button role="tab" data-tab="events" aria-selected="false">Ereignisse</button>
+  <button role="tab" data-tab="history" aria-selected="false">Verlauf</button>
+  <button role="tab" data-tab="settings" aria-selected="false">Einstellungen</button>
+</nav>
+
+<main>
+  <!-- ================= LIVE ================= -->
+  <section class="tab active" id="tab-live" role="tabpanel">
+    <div class="alert" id="source-alert"></div>
+    <div class="toolbar">
+      <div class="group">
+        <span class="lbl">Kurven</span>
+        <label class="toggle" style="color:var(--cur)"><input type="checkbox" data-show="cur"><i class="sw"></i>Aktuell</label>
+        <label class="toggle" style="color:var(--avg)"><input type="checkbox" data-show="avg"><i class="sw"></i>Mittel</label>
+        <label class="toggle" style="color:var(--max)"><input type="checkbox" data-show="max"><i class="sw"></i>Max-Hold</label>
+        <button class="btn" id="maxhold-reset" title="Max-Hold zurücksetzen">↺ Max</button>
+      </div>
+      <div class="group" id="grid-toggles"><span class="lbl">Raster</span></div>
+      <button class="btn mobile-only" id="more-btn" aria-expanded="false">Ansicht ▾</button>
+      <div class="group opt">
+        <span class="lbl">Zoom</span>
+        <input class="num" id="zoom-lo" type="number" step="0.5" inputmode="decimal" aria-label="Zoom von (MHz)">
+        <span>–</span>
+        <input class="num" id="zoom-hi" type="number" step="0.5" inputmode="decimal" aria-label="Zoom bis (MHz)">
+        <button class="btn" id="zoom-reset" title="Gesamten Bereich zeigen">Gesamt</button>
+      </div>
+      <div class="group opt">
+        <span class="lbl">Pegel</span>
+        <input class="num" id="y-min" type="number" step="5" aria-label="Pegel unten (dB)">
+        <span>–</span>
+        <input class="num" id="y-max" type="number" step="5" aria-label="Pegel oben (dB)">
+        <button class="btn" id="y-auto" title="Pegelbereich automatisch">Auto</button>
+      </div>
+      <div class="group">
+        <button class="btn" id="pause-btn" title="Anzeige anhalten (Daten laufen weiter)">❚❚ Standbild</button>
+        <select class="sm" id="sim-interferer" title="Störer im Simulator" style="display:none">
+          <option value="">Simulator: kein Störer</option>
+          <option value="microwave">Störer: Mikrowelle</option>
+          <option value="carrier">Störer: Dauerträger</option>
+          <option value="wideband">Störer: Breitband</option>
+        </select>
+      </div>
+    </div>
+    <div class="chart" id="spec-wrap"><canvas id="spec"></canvas><div class="hover-info" id="spec-info"></div></div>
+    <div class="infoline" id="marker-info"></div>
+    <div class="chart" id="wf-wrap"><canvas id="wf"></canvas><div class="hover-info" id="wf-info"></div></div>
+    <div class="toolbar" style="margin:6px 0 0">
+      <div class="group">
+        <span class="lbl">Wasserfall</span>
+        <label class="toggle"><input type="checkbox" id="wf-auto"><i class="sw"></i>Auto-Pegel</label>
+        <input class="num" id="wf-min" type="number" step="5" aria-label="Wasserfall Pegel unten (dB)">
+        <span>–</span>
+        <input class="num" id="wf-max" type="number" step="5" aria-label="Wasserfall Pegel oben (dB)">
+        <span class="lbl" id="wf-span"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= EREIGNISSE ================= -->
+  <section class="tab" id="tab-events" role="tabpanel">
+    <div class="placeholder">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+      <p><b>Ereigniserkennung</b> folgt in Version 0.3.0,<br>die Ereignisliste mit Filter und Export in 0.4.0.</p>
+    </div>
+  </section>
+
+  <!-- ================= VERLAUF ================= -->
+  <section class="tab" id="tab-history" role="tabpanel">
+    <div class="placeholder">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3v18h18M7 15l4-4 3 3 5-6"/></svg>
+      <p><b>Verlauf</b> (Heatmap über Stunde, Tag, Woche und Tageszeit-Histogramm)<br>folgt in Version 0.4.0.</p>
+    </div>
+  </section>
+
+  <!-- ================= EINSTELLUNGEN ================= -->
+  <section class="tab" id="tab-settings" role="tabpanel">
+    <form id="settings-form" autocomplete="off">
+      <div class="settings">
+        <fieldset>
+          <legend>Empfang</legend>
+          <label class="field"><span>Frequenz von (MHz)</span><input name="sweep.freq_min_mhz" type="number" min="1" max="7249" step="1" required></label>
+          <label class="field"><span>Frequenz bis (MHz)</span><input name="sweep.freq_max_mhz" type="number" min="2" max="7250" step="1" required></label>
+          <label class="field"><span>Bin-Breite<small id="bw-hint"></small></span>
+            <select name="sweep.bin_width_hz">
+              <option value="100000">100 kHz</option><option value="250000">250 kHz</option>
+              <option value="500000">500 kHz</option><option value="1000000">1 MHz</option>
+              <option value="2000000">2 MHz</option>
+            </select></label>
+          <label class="field"><span>LNA-Verstärkung (dB)<small>0–40 in 8-dB-Schritten</small></span><select name="sweep.lna_gain_db" id="sel-lna"></select></label>
+          <label class="field"><span>VGA-Verstärkung (dB)<small>0–62 in 2-dB-Schritten</small></span><select name="sweep.vga_gain_db" id="sel-vga"></select></label>
+          <label class="field"><span>Vorverstärker (+11 dB)<small>max. Eingangsleistung ca. −5 dBm</small></span><input name="sweep.amp_enable" type="checkbox" id="amp-cb"></label>
+          <label class="field"><span>Antennenspeisung (Bias-Tee)<small>aus Sicherheitsgründen immer aus</small></span><input type="checkbox" disabled></label>
+        </fieldset>
+        <fieldset>
+          <legend>Anzeige</legend>
+          <label class="field"><span>Mittelung (Sweeps)<small>gleitender Mittelwert über ca. N Sweeps</small></span><input name="display.averaging_sweeps" type="number" min="1" max="1000" step="1"></label>
+          <label class="field"><span>Bildrate (je Sekunde)</span><input name="display.max_fps" type="number" min="1" max="30" step="1"></label>
+          <label class="field"><span>Wasserfall-Zeitraum (Minuten)</span><input name="display.waterfall_minutes" type="number" min="1" max="60" step="1"></label>
+          <label class="field"><span>Farbskala Wasserfall</span>
+            <select name="display.waterfall_colormap">
+              <option value="turbo">Turbo</option><option value="viridis">Viridis</option>
+              <option value="inferno">Inferno</option><option value="grau">Graustufen</option>
+            </select></label>
+          <label class="field"><span>Kalibrier-Offset (dB)<small>≠ 0: Pegel als „geschätzt kalibriert“ gekennzeichnet</small></span><input name="display.calibration_offset_db" type="number" step="0.1" min="-100" max="100"></label>
+          <label class="field"><span>Farbschema</span>
+            <select id="theme-sel"><option value="auto">Automatisch (System)</option><option value="light">Hell</option><option value="dark">Dunkel</option></select></label>
+        </fieldset>
+        <fieldset>
+          <legend>Datenquelle</legend>
+          <label class="field"><span>Quelle</span>
+            <select name="source.type">
+              <option value="hackrf">HackRF (hackrf_sweep)</option>
+              <option value="simulator">Simulator</option>
+              <option value="replay">Aufzeichnung abspielen</option>
+            </select></label>
+          <label class="field"><span>Pfad hackrf_sweep</span><input name="source.hackrf_sweep_path" type="text" spellcheck="false"></label>
+          <label class="field"><span>Seriennummer<small>leer = erstes Gerät</small></span><input name="source.serial" type="text" spellcheck="false"></label>
+          <label class="field"><span>Aufzeichnungsdatei</span><input name="source.replay_file" type="text" spellcheck="false"></label>
+          <label class="field"><span>Abspieltempo<small>1 = Echtzeit, 0 = ohne Pause</small></span><input name="source.replay_speed" type="number" min="0" max="100" step="0.1"></label>
+          <label class="field"><span>Simulator-Störer</span>
+            <select name="simulator.interferer">
+              <option value="">kein</option><option value="microwave">Mikrowelle</option>
+              <option value="carrier">Dauerträger</option><option value="wideband">Breitband</option>
+            </select></label>
+        </fieldset>
+        <fieldset>
+          <legend>System</legend>
+          <dl class="kv" id="sysinfo"></dl>
+          <div class="actions">
+            <button type="button" class="btn" id="cookie-revoke">Cookie löschen / Einwilligung widerrufen</button>
+          </div>
+        </fieldset>
+      </div>
+      <div class="actions">
+        <button type="submit" class="btn primary">Speichern</button>
+        <button type="button" class="btn" id="settings-reload">Verwerfen</button>
+        <span class="msg" id="settings-msg"></span>
+      </div>
+    </form>
+  </section>
+</main>
+
+<footer>
+  <a href="https://j-lab.io" target="_blank" rel="noopener">Copyright Stefan Junger – Weitere Informationen &amp; Impressum</a>
+  <span>·</span><span>Version <span id="version">__VERSION__</span></span>
+</footer>
+
+<div id="cookie-banner" role="dialog" aria-label="Cookie-Hinweis">
+  <p>Diese Oberfläche kann Ihre Ansichtseinstellungen (Reiter, Ansichtsoptionen, Zoom, Farbschema) in einem Cookie speichern, gültig für 7 Tage. Es werden keine Daten an Dritte übertragen.</p>
+  <button class="btn" id="cookie-decline">Ablehnen</button>
+  <button class="btn primary" id="cookie-accept">Akzeptieren</button>
+</div>
+
+<dialog id="amp-dialog">
+  <h3>⚠ Vorverstärker einschalten?</h3>
+  <p>Die maximale Eingangsleistung des HackRF One beträgt ca. <b>−5 dBm</b>. Starke Signale in der Nähe (z. B. WLAN-Router, Mikrowelle) können den Eingang übersteuern oder beschädigen.</p>
+  <p>Bei starken Signalen ein <b>Dämpfungsglied</b> verwenden.</p>
+  <div class="actions" style="justify-content:flex-end">
+    <button class="btn" value="cancel" id="amp-cancel">Abbrechen</button>
+    <button class="btn primary" value="ok" id="amp-ok">Einschalten</button>
+  </div>
+</dialog>
+
+<div id="toasts"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   Störsucher 2,4 GHz – Weboberfläche
+   Eigenständig: keine externen Bibliotheken, alles per Canvas gezeichnet.
+   ===================================================================== */
+const VERSION = '__VERSION__';
+const TZ = 'Europe/Berlin';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+let fmtTime, fmtDateTime;
+try {
+  fmtTime = new Intl.DateTimeFormat('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  fmtDateTime = new Intl.DateTimeFormat('de-DE', { timeZone: TZ, dateStyle: 'short', timeStyle: 'medium' });
+} catch (e) { // Zeitzone unbekannt -> lokale Zeit des Geräts
+  fmtTime = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  fmtDateTime = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'medium' });
+}
+const nf = (v, d = 1) => Number.isFinite(v) ? v.toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false }) : '–';
+
+/* ---------------- UI-Einstellungen und Cookie ---------------- */
+const COOKIE = 'stoersucher_ui';
+const COOKIE_MAX_AGE = 7 * 24 * 3600; // 7 Tage
+const DEFAULT_UI = {
+  tab: 'live', theme: 'auto',
+  show: { cur: true, avg: true, max: true },
+  grids: { wifi: true, bluetooth: false, zigbee: false, qo100: false },
+  zoom: null, yMin: -100, yMax: -20, wfAuto: true, wfMin: -90, wfMax: -40,
+};
+let ui = JSON.parse(JSON.stringify(DEFAULT_UI));
+let consent = false;
+
+function readCookie() {
+  const entry = document.cookie.split('; ').find(c => c.startsWith(COOKIE + '='));
+  if (!entry) return null;
+  try { return JSON.parse(decodeURIComponent(entry.slice(COOKIE.length + 1))); } catch (e) { return null; }
+}
+function writeCookie() {
+  if (!consent) return; // ohne Einwilligung wird nichts gespeichert
+  const val = encodeURIComponent(JSON.stringify({ v: 1, ui }));
+  document.cookie = `${COOKIE}=${val}; Max-Age=${COOKIE_MAX_AGE}; Path=/; SameSite=Lax`;
+}
+function deleteCookie() { document.cookie = `${COOKIE}=; Max-Age=0; Path=/; SameSite=Lax`; }
+let saveTimer = 0;
+function saveUi() { clearTimeout(saveTimer); saveTimer = setTimeout(writeCookie, 300); }
+function mergeInto(target, src) {
+  for (const k of Object.keys(target)) {
+    if (!(k in src)) continue;
+    const t = target[k], s = src[k];
+    if (t && typeof t === 'object' && !Array.isArray(t) && s && typeof s === 'object') mergeInto(t, s);
+    else if (t === null || typeof t === typeof s || s === null) target[k] = s;
+  }
+}
+(function initCookie() {
+  const c = readCookie();
+  if (c && c.ui) { consent = true; mergeInto(ui, c.ui); writeCookie(); /* Laufzeit erneuern */ }
+  else $('#cookie-banner').style.display = 'flex';
+  $('#cookie-accept').onclick = () => { consent = true; writeCookie(); $('#cookie-banner').style.display = 'none'; };
+  $('#cookie-decline').onclick = () => { consent = false; $('#cookie-banner').style.display = 'none'; };
+  $('#cookie-revoke').onclick = () => { deleteCookie(); consent = false; $('#cookie-banner').style.display = 'flex'; toast('Cookie gelöscht.'); };
+})();
+
+/* ---------------- Meldungen ---------------- */
+function toast(text, level = 'info', ms = 6000) {
+  const el = document.createElement('div');
+  el.className = 'toast ' + level; el.textContent = text;
+  $('#toasts').appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+
+/* ---------------- Farbschema ---------------- */
+const ICON_MOON = 'M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z';
+const ICON_SUN = 'M12 4V2m0 20v-2m8-8h2M2 12h2m13.66-5.66 1.41-1.41M4.93 19.07l1.41-1.41m0-11.32L4.93 4.93m14.14 14.14-1.41-1.41M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z';
+const ICON_AUTO = 'M12 3a9 9 0 1 0 0 18zm0 0a9 9 0 0 1 0 18';
+let C = {}; // Canvas-Farben aus CSS-Variablen
+function readColors() {
+  const cs = getComputedStyle(document.documentElement);
+  for (const k of ['plot-bg', 'grid', 'axis', 'text', 'muted', 'cur', 'avg', 'max', 'marker', 'sel', 'panel', 'border'])
+    C[k] = cs.getPropertyValue('--' + k).trim();
+}
+function applyTheme() {
+  const root = document.documentElement;
+  if (ui.theme === 'auto') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', ui.theme);
+  $('#theme-icon').setAttribute('d', ui.theme === 'dark' ? ICON_MOON : ui.theme === 'light' ? ICON_SUN : ICON_AUTO);
+  $('#theme-sel').value = ui.theme;
+  readColors(); dirtySpec = dirtyWf = true;
+}
+$('#theme-btn').onclick = () => {
+  ui.theme = { auto: 'dark', dark: 'light', light: 'auto' }[ui.theme];
+  applyTheme(); saveUi();
+  toast('Farbschema: ' + { auto: 'automatisch', dark: 'dunkel', light: 'hell' }[ui.theme], 'info', 1800);
+};
+$('#theme-sel').onchange = e => { ui.theme = e.target.value; applyTheme(); saveUi(); };
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { readColors(); dirtySpec = dirtyWf = true; });
+
+/* ---------------- Reiter ---------------- */
+function showTab(name) {
+  ui.tab = name;
+  for (const b of $$('nav.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+  for (const s of $$('section.tab')) s.classList.toggle('active', s.id === 'tab-' + name);
+  if (name === 'settings') loadSettings();
+  dirtySpec = dirtyWf = true;
+  saveUi();
+}
+for (const b of $$('nav.tabs button')) b.onclick = () => showTab(b.dataset.tab);
+
+/* ---------------- Daten ---------------- */
+let axis = null;        // {start_hz, bin_width_hz, num_bins}
+let fMHz = null;        // Bin-Mitten in MHz
+let cur = null, avg = null, maxHold = null, lastTs = 0;
+let display = { calibration_offset_db: 0, waterfall_colormap: 'turbo' };
+let plans = [];
+let paused = false, marker = null, hoverSpec = null, hoverWf = null;
+let dirtySpec = true, dirtyWf = true;
+let sourceType = '';
+
+const calOff = () => Number(display.calibration_offset_db) || 0;
+const dbUnit = () => calOff() !== 0 ? 'dB (kal., geschätzt)' : 'dB (relativ)';
+const axisLo = () => axis.start_hz / 1e6;
+const axisHi = () => (axis.start_hz + axis.num_bins * axis.bin_width_hz) / 1e6;
+function view() {
+  if (!axis) return [2400, 2500];
+  if (ui.zoom) return [Math.max(axisLo(), ui.zoom[0]), Math.min(axisHi(), ui.zoom[1])];
+  return [axisLo(), axisHi()];
+}
+function binAt(f) {
+  if (!axis) return -1;
+  const i = Math.floor((f * 1e6 - axis.start_hz) / axis.bin_width_hz);
+  return i >= 0 && i < axis.num_bins ? i : -1;
+}
+
+function setAxis(a, wfInfo) {
+  axis = a;
+  fMHz = new Float64Array(a.num_bins);
+  for (let i = 0; i < a.num_bins; i++) fMHz[i] = (a.start_hz + (i + 0.5) * a.bin_width_hz) / 1e6;
+  cur = avg = maxHold = null;
+  if (ui.zoom && (ui.zoom[1] <= axisLo() || ui.zoom[0] >= axisHi())) ui.zoom = null;
+  wfAlloc(a.num_bins, wfInfo ? wfInfo.rows : 600, wfInfo ? wfInfo.row_s : 0.5);
+  updateZoomInputs(); updateSysinfo();
+  dirtySpec = dirtyWf = true;
+}
+
+/* ---------------- WebSocket ---------------- */
+let ws = null, wsBackoff = 1000, wsConnected = false, lastStatus = null;
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => { wsConnected = true; wsBackoff = 1000; };
+  ws.onmessage = ev => typeof ev.data === 'string' ? onJson(JSON.parse(ev.data)) : onBinary(ev.data);
+  ws.onclose = () => {
+    wsConnected = false; renderStatus();
+    setTimeout(connect, wsBackoff); wsBackoff = Math.min(wsBackoff * 2, 15000);
+  };
+  ws.onerror = () => ws.close();
+}
+
+function onJson(m) {
+  switch (m.type) {
+    case 'hello':
+      display = m.display; sourceType = m.source_type;
+      if (m.axis) setAxis(m.axis, m.waterfall);
+      setInterfererUi(m.interferer);
+      lastStatus = m.status; renderStatus(); recolorWaterfall();
+      break;
+    case 'axis':
+      if (m.axis) setAxis(m.axis, m.waterfall);
+      break;
+    case 'status':
+      lastStatus = m; renderStatus();
+      break;
+    case 'config':
+      display = m.display; sourceType = m.source_type; setInterfererUi(m.interferer);
+      recolorWaterfall(); dirtySpec = true; updateSysinfo();
+      break;
+    case 'reset':
+      cur = avg = maxHold = null; dirtySpec = true;
+      break;
+    case 'notice':
+      toast(m.text, m.level);
+      break;
+  }
+}
+
+function onBinary(buf) {
+  const dv = new DataView(buf);
+  const kind = dv.getUint8(0), seq = dv.getUint32(4, true), ts = dv.getFloat64(8, true), n = dv.getUint32(16, true);
+  if (!axis || n !== axis.num_bins) return;
+  if (kind === 1) {          // Bild: aktuell, Spitze, Mittelwert
+    const a = new Float32Array(buf, 24, 3 * n);
+    cur = a.slice(0, n); avg = a.slice(2 * n, 3 * n);
+    const pk = a.subarray(n, 2 * n);
+    if (!maxHold) maxHold = Float32Array.from(pk);
+    else for (let i = 0; i < n; i++) if (pk[i] > maxHold[i]) maxHold[i] = pk[i];
+    lastTs = ts;
+    if (!paused) dirtySpec = true;
+    autoWfRange();
+  } else if (kind === 2) {   // Wasserfallzeile
+    wfPush(ts, new Float32Array(buf, 24, n));
+  } else if (kind === 3) {   // Wasserfallverlauf
+    const m = seq;
+    wfLoad(new Float64Array(buf, 24, m), new Float32Array(buf, 24 + 8 * m, m * n), m);
+  }
+}
+
+/* ---------------- Statusanzeige ---------------- */
+const SOURCE_NAMES = { hackrf: 'HackRF', simulator: 'Simulator', replay: 'Aufzeichnung' };
+function renderStatus() {
+  const chip = $('#st-source'), dot = $('.dot', chip), label = $('b', chip);
+  const alert = $('#source-alert');
+  alert.style.display = 'none';
+  if (!wsConnected) {
+    dot.className = 'dot err'; label.textContent = 'Server getrennt';
+    alert.className = 'alert'; alert.textContent = 'Keine Verbindung zum Server – verbinde neu …'; alert.style.display = 'block';
+    $('#st-sps').textContent = '–';
+    return;
+  }
+  const st = lastStatus && lastStatus.source;
+  if (!st) return;
+  const name = SOURCE_NAMES[st.source_type] || st.source_type;
+  const states = {
+    running: ['ok', `${name} verbunden`], connecting: ['warn', `${name} verbindet …`],
+    error: ['err', `${name} getrennt`], stopped: ['', `${name} angehalten`],
+  };
+  const [cls, txt] = states[st.state] || ['', st.state];
+  dot.className = 'dot ' + cls; label.textContent = txt;
+  chip.title = st.message || txt;
+  if (st.state === 'error') {
+    alert.className = 'alert'; alert.textContent = '⚠ ' + st.message + ' – automatischer Neuversuch läuft.'; alert.style.display = 'block';
+  } else if (st.state === 'stopped' && st.message) {
+    alert.className = 'alert warn'; alert.textContent = st.message; alert.style.display = 'block';
+  }
+  $('#st-sps').textContent = st.state === 'running' ? nf(st.sweeps_per_second, 1) : '0';
+  const s = st.settings;
+  $('#st-gain').textContent = `LNA ${s.lna_gain_db} · VGA ${s.vga_gain_db} · Amp ${s.amp_enable ? 'an' : 'aus'}`;
+  const mon = lastStatus.monitoring || {};
+  $('#st-mon').textContent = mon.available ? (mon.active ? 'aktiv' : 'aus') : 'aus (ab 0.3)';
+  $('#st-mon-dot').className = 'dot ' + (mon.active ? 'ok' : '');
+  $('#st-learn').textContent = mon.learning == null ? '–' : (mon.learning ? 'läuft' : 'abgeschlossen');
+  updateSysinfo();
+}
+
+/* ---------------- Kanalraster ---------------- */
+const GRID_LANE = 11; // Höhe einer Spur im Rasterstreifen (px)
+function layoutPlan(p) {
+  // Überlappende Kanäle auf Spuren verteilen (gierig)
+  const lanes = [];
+  const items = [...p.channels].sort((a, b) => a.f_low_mhz - b.f_low_mhz || (b.f_high_mhz - b.f_low_mhz) - (a.f_high_mhz - a.f_low_mhz));
+  p._items = items.map(ch => {
+    let lane = lanes.findIndex(end => end <= ch.f_low_mhz + 1e-9);
+    if (lane < 0) { lane = lanes.length; lanes.push(0); }
+    lanes[lane] = ch.f_high_mhz;
+    return { ch, lane };
+  });
+  p._lanes = lanes.length;
+}
+async function loadPlans() {
+  try {
+    plans = await (await fetch('/api/channelplans')).json();
+    plans.forEach(layoutPlan);
+    const box = $('#grid-toggles');
+    for (const p of plans) {
+      const lab = document.createElement('label');
+      lab.className = 'toggle'; lab.style.color = p.color; lab.title = p.description || p.name;
+      lab.innerHTML = `<input type="checkbox"><i class="sw"></i>`;
+      lab.append(document.createTextNode(p.name.split(' ')[0].replace('/', '')));
+      const cb = $('input', lab);
+      cb.checked = !!ui.grids[p.id];
+      cb.onchange = () => { ui.grids[p.id] = cb.checked; saveUi(); dirtySpec = true; };
+      box.appendChild(lab);
+    }
+    dirtySpec = true;
+  } catch (e) { toast('Kanalraster konnten nicht geladen werden', 'warn'); }
+}
+const activePlans = () => plans.filter(p => ui.grids[p.id]);
+function channelsAt(f) {
+  const out = [];
+  for (const p of activePlans())
+    for (const { ch } of p._items) if (f >= ch.f_low_mhz && f < ch.f_high_mhz) out.push(ch.label);
+  return out;
+}
+
+/* ---------------- Hilfen fürs Zeichnen ---------------- */
+function fitCanvas(cv) {
+  const dpr = window.devicePixelRatio || 1;
+  const r = cv.getBoundingClientRect();
+  const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return [ctx, r.width, r.height];
+}
+function niceStep(span, px, minPx) {
+  const raw = span / Math.max(1, px / minPx);
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  for (const m of [1, 2, 5, 10]) if (m * p >= raw) return m * p;
+  return 10 * p;
+}
+const PAD = { l: 52, r: 10, b: 22 };
+function gridStripHeight() {
+  return activePlans().reduce((h, p) => h + p._lanes * GRID_LANE + 3, 0);
+}
+
+/* ---------------- Spektrum ---------------- */
+const specCv = $('#spec');
+function drawSpectrum() {
+  const [ctx, W, H] = fitCanvas(specCv);
+  ctx.fillStyle = C['plot-bg']; ctx.fillRect(0, 0, W, H);
+  ctx.font = '11px system-ui, sans-serif';
+  const top = 6 + gridStripHeight();
+  const pl = PAD.l, pr = W - PAD.r, pt = top, pb = H - PAD.b, pw = pr - pl, ph = pb - pt;
+  if (pw < 20 || ph < 20) return;
+  const [lo, hi] = view();
+  const off = calOff();
+  const yMin = ui.yMin, yMax = ui.yMax;
+  const X = f => pl + (f - lo) / (hi - lo) * pw;
+  const Y = v => pb - (v + off - yMin) / (yMax - yMin) * ph;
+
+  // Raster: Pegel
+  ctx.strokeStyle = C.grid; ctx.fillStyle = C.axis; ctx.lineWidth = 1;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  const yStep = niceStep(yMax - yMin, ph, 28);
+  for (let v = Math.ceil(yMin / yStep) * yStep; v <= yMax + 1e-9; v += yStep) {
+    const y = Math.round(pb - (v - yMin) / (yMax - yMin) * ph) + .5;
+    ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(pr, y); ctx.stroke();
+    ctx.fillText(nf(v, 0), pl - 5, y);
+  }
+  // Raster: Frequenz
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const fStep = niceStep(hi - lo, pw, 70);
+  const dec = fStep < 0.1 ? 2 : fStep < 1 ? 1 : 0;
+  for (let f = Math.ceil(lo / fStep) * fStep; f <= hi + 1e-9; f += fStep) {
+    const x = Math.round(X(f)) + .5;
+    ctx.beginPath(); ctx.moveTo(x, pt); ctx.lineTo(x, pb); ctx.stroke();
+    ctx.fillText(nf(f, dec), x, pb + 5);
+  }
+  ctx.save(); ctx.translate(11, (pt + pb) / 2); ctx.rotate(-Math.PI / 2);
+  ctx.textBaseline = 'middle'; ctx.fillText(dbUnit(), 0, 0); ctx.restore();
+  ctx.textAlign = 'right'; ctx.fillText('MHz', pl - 5, pb + 5);
+
+  // Kanalraster: Streifen oberhalb + hervorgehobene Bereiche im Diagramm
+  let gy = 4;
+  for (const p of activePlans()) {
+    for (const { ch, lane } of p._items) {
+      if (ch.f_high_mhz < lo || ch.f_low_mhz > hi) continue;
+      const x0 = Math.max(pl, X(ch.f_low_mhz)), x1 = Math.min(pr, X(ch.f_high_mhz));
+      const y = gy + lane * GRID_LANE;
+      ctx.globalAlpha = ch.highlight ? 0.9 : 0.45;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(x0 + .5, y, Math.max(1, x1 - x0 - 1), GRID_LANE - 2);
+      if (ch.highlight) { ctx.globalAlpha = 0.07; ctx.fillRect(x0, pt, x1 - x0, ph); }
+      ctx.globalAlpha = 1;
+      const label = ch.label.replace(/^(WLAN|BT|Zigbee) /, '');
+      ctx.font = '9px system-ui, sans-serif';
+      if (x1 - x0 > ctx.measureText(label).width + 4) {
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(label, (x0 + x1) / 2, y + (GRID_LANE - 2) / 2 + .5);
+      }
+      ctx.font = '11px system-ui, sans-serif';
+    }
+    gy += p._lanes * GRID_LANE + 3;
+  }
+
+  // Kurven
+  if (axis && fMHz) {
+    const i0 = Math.max(0, binAt(lo) - 1), i1 = Math.min(axis.num_bins - 1, (binAt(hi) < 0 ? axis.num_bins - 1 : binAt(hi)) + 1);
+    ctx.save(); ctx.beginPath(); ctx.rect(pl, pt, pw, ph); ctx.clip();
+    const line = (arr, color, width) => {
+      if (!arr) return;
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.beginPath();
+      for (let i = i0; i <= i1; i++) { const x = X(fMHz[i]), y = Y(arr[i]); i === i0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+      ctx.stroke();
+    };
+    if (ui.show.cur) line(cur, C.cur, 1);
+    if (ui.show.max) line(maxHold, C.max, 1.3);
+    if (ui.show.avg) line(avg, C.avg, 2);
+    ctx.restore();
+  }
+
+  // Auswahlrahmen beim Ziehen
+  if (selection && selection.cv === specCv) drawSelection(ctx, selection, pt, ph);
+  // Marker und Cursor
+  const vline = (f, color, dash) => {
+    if (f < lo || f > hi) return;
+    const x = Math.round(X(f)) + .5;
+    ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.setLineDash(dash); ctx.beginPath(); ctx.moveTo(x, pt); ctx.lineTo(x, pb); ctx.stroke(); ctx.setLineDash([]);
+  };
+  if (marker != null) {
+    vline(marker, C.marker, [4, 3]);
+    const i = binAt(marker);
+    if (i >= 0 && avg) {
+      const v = ui.show.avg ? avg[i] : cur ? cur[i] : null;
+      if (v != null) { ctx.fillStyle = C.marker; ctx.beginPath(); ctx.arc(X(fMHz[i]), Y(v), 4, 0, 7); ctx.fill(); }
+    }
+  }
+  if (hoverSpec != null) vline(hoverSpec, C.axis, [2, 3]);
+  if (paused) {
+    ctx.fillStyle = C.marker; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText('❚❚ Standbild', pl + 6, pt + 4);
+  }
+  updateInfo();
+}
+
+function valuesText(f) {
+  const i = binAt(f);
+  if (i < 0) return '';
+  const off = calOff();
+  const parts = [`<b>${nf(fMHz[i], 3)} MHz</b>`];
+  if (cur) parts.push(`akt. ${nf(cur[i] + off)}`);
+  if (avg) parts.push(`Mittel ${nf(avg[i] + off)}`);
+  if (maxHold) parts.push(`Max ${nf(maxHold[i] + off)}`);
+  const ch = channelsAt(fMHz[i]);
+  let s = parts.join(' · ') + ' dB';
+  if (ch.length) s += `<br><span style="color:var(--muted)">${ch.slice(0, 6).join(', ')}${ch.length > 6 ? ' …' : ''}</span>`;
+  return s;
+}
+function updateInfo() {
+  const box = $('#spec-info');
+  if (hoverSpec != null && axis) { box.innerHTML = valuesText(hoverSpec); box.style.display = 'block'; }
+  else box.style.display = 'none';
+  const mi = $('#marker-info');
+  if (marker != null && axis) mi.innerHTML = 'Marker: ' + valuesText(marker).replace('<br>', ' · ') + ' <button class="btn" id="marker-clear" style="padding:0 6px">✕</button>';
+  else mi.textContent = matchMedia('(pointer: coarse)').matches
+    ? 'Tippen: Marker · Wischen: verschieben · zwei Finger: Zoom'
+    : 'Klick: Marker · Ziehen: Zoom · Mausrad: Zoom · Doppelklick: Gesamtansicht';
+  const btn = $('#marker-clear');
+  if (btn) btn.onclick = () => { marker = null; dirtySpec = true; };
+}
+
+/* ---------------- Wasserfall ---------------- */
+const wfCv = $('#wf');
+const wfOff = document.createElement('canvas');
+let wfOffCtx = wfOff.getContext('2d');
+const wf = { n: 0, rows: 600, row_s: 0.5, data: null, ts: null, head: 0, count: 0, lo: -90, hi: -40 };
+
+const COLORMAPS = {
+  viridis: [[68,1,84],[72,40,120],[62,74,137],[49,104,142],[38,130,142],[31,158,137],[53,183,121],[109,205,89],[180,222,44],[253,231,37]],
+  inferno: [[0,0,4],[31,12,72],[85,15,109],[136,34,106],[186,54,85],[227,89,51],[249,140,10],[249,201,50],[252,255,164]],
+  grau: [[0,0,0],[255,255,255]],
+};
+function buildLut(name) {
+  const lut = new Uint8ClampedArray(256 * 4);
+  for (let k = 0; k < 256; k++) {
+    const x = k / 255; let r, g, b;
+    if (name === 'turbo' || !COLORMAPS[name]) { // Polynom-Näherung der Turbo-Farbskala
+      r = 34.61 + x * (1172.33 - x * (10793.56 - x * (33300.12 - x * (38394.49 - x * 14825.05))));
+      g = 23.31 + x * (557.33 + x * (1225.33 - x * (3574.96 - x * (1073.77 + x * 707.56))));
+      b = 27.2 + x * (3211.1 - x * (15327.97 - x * (27814 - x * (22569.18 - x * 6838.66))));
+    } else {
+      const pts = COLORMAPS[name], t = x * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(t)), u = t - i;
+      [r, g, b] = [0, 1, 2].map(c => pts[i][c] + (pts[i + 1][c] - pts[i][c]) * u);
+    }
+    lut.set([r, g, b, 255], k * 4);
+  }
+  return lut;
+}
+let lut = buildLut('turbo'), lutName = 'turbo';
+
+function wfAlloc(n, rows, row_s) {
+  Object.assign(wf, { n, rows, row_s, data: new Float32Array(n * rows), ts: new Float64Array(rows), head: 0, count: 0 });
+  wfOff.width = n; wfOff.height = rows;
+  wfOffCtx = wfOff.getContext('2d');
+  wfOffCtx.fillStyle = '#000'; wfOffCtx.fillRect(0, 0, n, rows);
+  $('#wf-span').textContent = `${nf(rows * row_s / 60, rows * row_s < 600 ? 1 : 0)} min · Zeile ${nf(row_s, 1)} s`;
+  dirtyWf = true;
+}
+function rowImage(row) {
+  const img = wfOffCtx.createImageData(wf.n, 1), d = img.data;
+  const off = calOff(), lo = wf.lo, span = Math.max(1, wf.hi - wf.lo);
+  for (let i = 0; i < wf.n; i++) {
+    let k = Math.round((row[i] + off - lo) / span * 255);
+    k = k < 0 ? 0 : k > 255 ? 255 : k;
+    d[i * 4] = lut[k * 4]; d[i * 4 + 1] = lut[k * 4 + 1]; d[i * 4 + 2] = lut[k * 4 + 2]; d[i * 4 + 3] = 255;
+  }
+  return img;
+}
+function wfPush(ts, row) {
+  if (!wf.data) return;
+  wf.data.set(row, wf.head * wf.n);
+  wf.ts[wf.head] = ts;
+  wfOffCtx.putImageData(rowImage(row), 0, wf.head); // Ringpuffer: Zeile = Slot
+  wf.head = (wf.head + 1) % wf.rows;
+  wf.count = Math.min(wf.count + 1, wf.rows);
+  if (!paused) dirtyWf = true;
+}
+function wfLoad(tsArr, data, m) {
+  if (!wf.data) return;
+  wf.head = 0; wf.count = 0;
+  wfOffCtx.fillStyle = '#000'; wfOffCtx.fillRect(0, 0, wf.n, wf.rows);
+  const start = Math.max(0, m - wf.rows);
+  for (let j = start; j < m; j++) wfPush(tsArr[j], data.subarray(j * wf.n, (j + 1) * wf.n));
+  dirtyWf = true;
+}
+function recolorWaterfall() {
+  const name = display.waterfall_colormap || 'turbo';
+  if (name !== lutName) { lut = buildLut(name); lutName = name; }
+  if (!ui.wfAuto) { wf.lo = ui.wfMin; wf.hi = ui.wfMax; }
+  $('#wf-min').value = Math.round(wf.lo); $('#wf-max').value = Math.round(wf.hi);
+  if (!wf.data) return;
+  wfOffCtx.fillStyle = '#000'; wfOffCtx.fillRect(0, 0, wf.n, wf.rows);
+  for (let k = 0; k < wf.count; k++) {
+    const slot = (wf.head - 1 - k + wf.rows) % wf.rows;
+    wfOffCtx.putImageData(rowImage(wf.data.subarray(slot * wf.n, (slot + 1) * wf.n)), 0, slot);
+  }
+  dirtyWf = true;
+}
+let lastAuto = 0;
+function autoWfRange() {
+  if (!ui.wfAuto) return;
+  const now = performance.now();
+  if (now - lastAuto < 2000) return;
+  // Grundlage: neueste Wasserfallzeile (Maxima je Zeile liegen höher als der Mittelwert)
+  let src = avg;
+  if (wf.count > 0) { const slot = (wf.head - 1 + wf.rows) % wf.rows; src = wf.data.subarray(slot * wf.n, (slot + 1) * wf.n); }
+  if (!src) return;
+  lastAuto = now;
+  const s = Float32Array.from(src).sort();
+  const floor = s[Math.floor(s.length * 0.2)] + calOff();
+  const lo = Math.round(floor - 6), hi = lo + 45;
+  if (Math.abs(lo - wf.lo) >= 3) { wf.lo = lo; wf.hi = hi; recolorWaterfall(); }
+}
+
+function drawWaterfall() {
+  const [ctx, W, H] = fitCanvas(wfCv);
+  ctx.fillStyle = C['plot-bg']; ctx.fillRect(0, 0, W, H);
+  const pl = PAD.l, pr = W - PAD.r, pt = 0, pb = H, pw = pr - pl, ph = pb - pt;
+  if (!axis || !wf.data || pw < 10) return;
+  const [lo, hi] = view();
+  // Quellbereich (Bins) entsprechend Zoom
+  const sx = (lo * 1e6 - axis.start_hz) / axis.bin_width_hz, sw = (hi - lo) * 1e6 / axis.bin_width_hz;
+  const rowH = ph / wf.rows;
+  ctx.imageSmoothingEnabled = false;
+  // Neueste Zeile oben: Ringpuffer in zwei Teilen, jeweils vertikal gespiegelt zeichnen
+  const part = (s0, s1, y0) => {
+    if (s1 <= s0) return;
+    const h = (s1 - s0) * rowH;
+    ctx.save(); ctx.translate(0, y0 + h); ctx.scale(1, -1);
+    ctx.drawImage(wfOff, sx, s0, sw, s1 - s0, pl, 0, pw, h);
+    ctx.restore();
+  };
+  part(0, wf.head, 0);
+  part(wf.head, wf.rows, wf.head * rowH);
+  // Zeitachse
+  ctx.font = '11px system-ui, sans-serif'; ctx.fillStyle = C.axis; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.strokeStyle = 'rgba(255,255,255,.25)';
+  const every = Math.max(1, Math.ceil(46 / rowH));
+  for (let age = every; age < wf.count; age += every) {
+    const slot = (wf.head - 1 - age + wf.rows) % wf.rows;
+    const y = Math.round((age + .5) * rowH) + .5;
+    const t = fmtTime.format(new Date(wf.ts[slot] * 1000));
+    ctx.fillText(wf.row_s * wf.rows > 1200 ? t.slice(0, 5) : t.slice(0, 8), pl - 4, y);
+    ctx.beginPath(); ctx.moveTo(pl, y); ctx.lineTo(pl + 5, y); ctx.stroke();
+  }
+  if (selection && selection.cv === wfCv) drawSelection(ctx, selection, pt, ph);
+  const X = f => pl + (f - lo) / (hi - lo) * pw;
+  if (marker != null && marker >= lo && marker <= hi) {
+    ctx.strokeStyle = C.marker; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(Math.round(X(marker)) + .5, 0); ctx.lineTo(Math.round(X(marker)) + .5, H); ctx.stroke(); ctx.setLineDash([]);
+  }
+  // Hover-Info
+  const box = $('#wf-info');
+  if (hoverWf) {
+    const age = Math.floor(hoverWf.y / rowH), i = binAt(hoverWf.f);
+    if (age < wf.count && i >= 0) {
+      const slot = (wf.head - 1 - age + wf.rows) % wf.rows;
+      box.innerHTML = `<b>${nf(fMHz[i], 3)} MHz</b> · ${fmtDateTime.format(new Date(wf.ts[slot] * 1000))} · ${nf(wf.data[slot * wf.n + i] + calOff())} dB`;
+      box.style.display = 'block';
+    } else box.style.display = 'none';
+  } else box.style.display = 'none';
+}
+
+/* ---------------- Zoom, Marker, Gesten ---------------- */
+let selection = null;
+function drawSelection(ctx, s, pt, ph) {
+  const x0 = Math.min(s.x0, s.x1), x1 = Math.max(s.x0, s.x1);
+  ctx.fillStyle = C.sel; ctx.fillRect(x0, pt, x1 - x0, ph);
+  ctx.strokeStyle = C.avg; ctx.strokeRect(x0 + .5, pt + .5, x1 - x0, ph - 1);
+}
+function xToF(cv, x, v = view()) {
+  const W = cv.getBoundingClientRect().width, pw = W - PAD.l - PAD.r;
+  return v[0] + (x - PAD.l) / pw * (v[1] - v[0]);
+}
+function setZoom(lo, hi) {
+  if (!axis) return;
+  const minSpan = axis.bin_width_hz * 8 / 1e6;
+  if (hi - lo < minSpan) { const c = (lo + hi) / 2; lo = c - minSpan / 2; hi = c + minSpan / 2; }
+  const full = axisHi() - axisLo();
+  if (hi - lo >= full - 1e-9) { ui.zoom = null; }
+  else {
+    if (lo < axisLo()) { hi += axisLo() - lo; lo = axisLo(); }
+    if (hi > axisHi()) { lo -= hi - axisHi(); hi = axisHi(); }
+    ui.zoom = [Math.max(axisLo(), lo), Math.min(axisHi(), hi)];
+  }
+  updateZoomInputs(); saveUi(); dirtySpec = dirtyWf = true;
+}
+function updateZoomInputs() {
+  const [lo, hi] = view();
+  $('#zoom-lo').value = +lo.toFixed(3); $('#zoom-hi').value = +hi.toFixed(3);
+}
+function attachGestures(cv, isWf) {
+  const pts = new Map();
+  let start = null, pinch = null;
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    if (pts.size === 1) start = { x: e.offsetX, y: e.offsetY, v: view(), touch: e.pointerType !== 'mouse', moved: false };
+    else if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      pinch = { d: Math.max(20, Math.abs(a.x - b.x)), mid: (a.x + b.x) / 2, v: view() };
+      start = null; selection = null;
+    }
+  });
+  cv.addEventListener('pointermove', e => {
+    const f = xToF(cv, e.offsetX);
+    if (e.pointerType === 'mouse') {
+      if (isWf) hoverWf = { f, y: e.offsetY }; else hoverSpec = f;
+      dirtySpec = dirtyWf = true;
+    }
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+    if (pinch && pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      const d = Math.max(20, Math.abs(a.x - b.x));
+      const fc = xToF(cv, pinch.mid, pinch.v), span = (pinch.v[1] - pinch.v[0]) * pinch.d / d;
+      const frac = (pinch.mid - PAD.l) / (cv.getBoundingClientRect().width - PAD.l - PAD.r);
+      setZoom(fc - frac * span, fc - frac * span + span);
+    } else if (start) {
+      const dx = e.offsetX - start.x;
+      if (Math.abs(dx) > 8) start.moved = true;
+      if (!start.moved) return;
+      if (start.touch) { // Wischen verschiebt den Ausschnitt
+        const df = xToF(cv, start.x, start.v) - xToF(cv, e.offsetX, start.v);
+        if (ui.zoom || start.v[0] > axisLo() || start.v[1] < axisHi()) setZoom(start.v[0] + df, start.v[1] + df);
+      } else { selection = { cv, x0: start.x, x1: e.offsetX }; dirtySpec = dirtyWf = true; }
+    }
+  });
+  const end = e => {
+    pts.delete(e.pointerId);
+    if (pinch) { if (pts.size < 2) pinch = null; return; }
+    if (!start) return;
+    if (!start.moved && e.type === 'pointerup') { // Klick/Tipp: Marker setzen
+      const f = xToF(cv, start.x, start.v);
+      const W = cv.getBoundingClientRect().width;
+      if (start.x >= PAD.l && start.x <= W - PAD.r) {
+        const tol = (start.v[1] - start.v[0]) * 12 / (W - PAD.l - PAD.r);
+        marker = marker != null && Math.abs(marker - f) < tol ? null : f;
+      }
+    } else if (selection) {
+      const a = xToF(cv, Math.min(selection.x0, selection.x1)), b = xToF(cv, Math.max(selection.x0, selection.x1));
+      if (Math.abs(selection.x1 - selection.x0) > 6) setZoom(a, b);
+    }
+    selection = null; start = null; dirtySpec = dirtyWf = true;
+  };
+  cv.addEventListener('pointerup', end);
+  cv.addEventListener('pointercancel', end);
+  cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { hoverSpec = null; hoverWf = null; dirtySpec = dirtyWf = true; } });
+  cv.addEventListener('dblclick', () => { setZoom(-Infinity, Infinity); });
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    const v = view(), f = xToF(cv, e.offsetX, v), k = e.deltaY > 0 ? 1.25 : 0.8;
+    setZoom(f - (f - v[0]) * k, f + (v[1] - f) * k);
+  }, { passive: false });
+}
+attachGestures(specCv, false);
+attachGestures(wfCv, true);
+
+/* ---------------- Bedienelemente Live ---------------- */
+for (const cb of $$('[data-show]')) {
+  cb.checked = !!ui.show[cb.dataset.show];
+  cb.onchange = () => { ui.show[cb.dataset.show] = cb.checked; saveUi(); dirtySpec = true; };
+}
+$('#more-btn').onclick = () => {
+  const tb = $('#more-btn').closest('.toolbar'), open = tb.classList.toggle('open');
+  $('#more-btn').setAttribute('aria-expanded', String(open));
+  $('#more-btn').textContent = open ? 'Ansicht ▴' : 'Ansicht ▾';
+};
+$('#maxhold-reset').onclick = () => { maxHold = null; dirtySpec = true; };
+$('#zoom-reset').onclick = () => setZoom(-Infinity, Infinity);
+for (const id of ['#zoom-lo', '#zoom-hi'])
+  $(id).onchange = () => { const a = parseFloat($('#zoom-lo').value), b = parseFloat($('#zoom-hi').value); if (a < b) setZoom(a, b); else updateZoomInputs(); };
+function applyYInputs() {
+  $('#y-min').value = ui.yMin; $('#y-max').value = ui.yMax;
+}
+for (const id of ['#y-min', '#y-max'])
+  $(id).onchange = () => {
+    const a = parseFloat($('#y-min').value), b = parseFloat($('#y-max').value);
+    if (b - a >= 5) { ui.yMin = a; ui.yMax = b; saveUi(); dirtySpec = true; } else applyYInputs();
+  };
+$('#y-auto').onclick = () => {
+  const arr = maxHold || avg;
+  if (!arr) return;
+  const s = Float32Array.from(avg || arr).sort(), off = calOff();
+  let mx = -Infinity; for (const v of arr) mx = Math.max(mx, v);
+  ui.yMin = Math.floor((s[Math.floor(s.length * 0.05)] + off - 10) / 5) * 5;
+  ui.yMax = Math.max(ui.yMin + 20, Math.ceil((mx + off + 5) / 5) * 5);
+  applyYInputs(); saveUi(); dirtySpec = true;
+};
+$('#pause-btn').onclick = () => {
+  paused = !paused;
+  $('#pause-btn').classList.toggle('active', paused);
+  $('#pause-btn').textContent = paused ? '▶ Weiter' : '❚❚ Standbild';
+  dirtySpec = dirtyWf = true;
+};
+$('#wf-auto').checked = ui.wfAuto;
+$('#wf-auto').onchange = e => { ui.wfAuto = e.target.checked; saveUi(); lastAuto = 0; recolorWaterfall(); autoWfRange(); };
+for (const id of ['#wf-min', '#wf-max'])
+  $(id).onchange = () => {
+    const a = parseFloat($('#wf-min').value), b = parseFloat($('#wf-max').value);
+    if (b - a >= 5) { ui.wfAuto = false; $('#wf-auto').checked = false; ui.wfMin = a; ui.wfMax = b; saveUi(); recolorWaterfall(); }
+  };
+function setInterfererUi(kind) {
+  const sel = $('#sim-interferer');
+  sel.style.display = sourceType === 'simulator' ? '' : 'none';
+  sel.value = kind || '';
+}
+$('#sim-interferer').onchange = async e => {
+  const r = await fetch('/api/simulator', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ interferer: e.target.value }) });
+  if (!r.ok) toast('Störer konnte nicht umgeschaltet werden', 'err');
+};
+
+/* ---------------- Einstellungen ---------------- */
+function hackrfBinWidth(req) { // wie hackrf_sweep: FFT-Größe so, dass (Größe + 4) durch 8 teilbar
+  let n = Math.max(4, Math.floor(20e6 / req));
+  while ((n + 4) % 8) n++;
+  return 20e6 / n;
+}
+(function fillSelects() {
+  for (let v = 0; v <= 40; v += 8) $('#sel-lna').add(new Option(v, v));
+  for (let v = 0; v <= 62; v += 2) $('#sel-vga').add(new Option(v, v));
+  for (const o of $('[name="sweep.bin_width_hz"]').options) o.text += ` (≈ ${nf(hackrfBinWidth(+o.value) / 1e3, 1)} kHz)`;
+})();
+let loadedConfig = null;
+async function loadSettings() {
+  try {
+    const cfg = await (await fetch('/api/config')).json();
+    loadedConfig = cfg;
+    for (const el of $$('#settings-form [name]')) {
+      const [sec, key] = el.name.split('.');
+      const v = cfg[sec] && cfg[sec][key];
+      if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? '';
+    }
+    $('#settings-msg').textContent = '';
+    updateSysinfo();
+  } catch (e) { $('#settings-msg').className = 'msg err'; $('#settings-msg').textContent = 'Konfiguration konnte nicht geladen werden.'; }
+}
+function collectChanges() {
+  const changes = {};
+  for (const el of $$('#settings-form [name]')) {
+    const [sec, key] = el.name.split('.');
+    const old = loadedConfig[sec][key];
+    let v = el.type === 'checkbox' ? el.checked : el.type === 'number' || typeof old === 'number' ? Number(el.value) : el.value;
+    if (v !== old) (changes[sec] ||= {})[key] = v;
+  }
+  return changes;
+}
+$('#settings-form').onsubmit = async e => {
+  e.preventDefault();
+  const msg = $('#settings-msg');
+  const changes = collectChanges();
+  if (!Object.keys(changes).length) { msg.className = 'msg'; msg.textContent = 'Keine Änderungen.'; return; }
+  const r = await fetch('/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) });
+  const body = await r.json().catch(() => ({}));
+  if (r.ok) { msg.className = 'msg ok'; msg.textContent = 'Gespeichert. ' + (body.notes || []).join(' '); loadSettings(); }
+  else { msg.className = 'msg err'; msg.textContent = body.error || 'Fehler beim Speichern.'; }
+};
+$('#settings-reload').onclick = loadSettings;
+$('[name="sweep.bin_width_hz"]').onchange = e => { $('#bw-hint').textContent = `tatsächlich ≈ ${nf(hackrfBinWidth(+e.target.value) / 1e3, 2)} kHz`; };
+// Vorverstärker: Warnhinweis vor dem Einschalten
+$('#amp-cb').addEventListener('change', e => {
+  if (!e.target.checked) return;
+  e.target.checked = false;
+  const dlg = $('#amp-dialog');
+  $('#amp-ok').onclick = () => { $('#amp-cb').checked = true; dlg.close(); };
+  $('#amp-cancel').onclick = () => dlg.close();
+  dlg.showModal();
+});
+function updateSysinfo() {
+  const st = lastStatus && lastStatus.source;
+  const rows = [
+    ['Version', VERSION],
+    ['Raster', axis ? `${nf(axisLo(), 3)}–${nf(axisHi(), 3)} MHz, ${axis.num_bins} Bins à ${nf(axis.bin_width_hz / 1e3, 3)} kHz` : '–'],
+    ['Sweeps gesamt', st ? st.sweep_count.toLocaleString('de-DE') : '–'],
+    ['Verworfen / defekt', st ? `${st.dropped_sweeps} / ${st.bad_lines}` : '–'],
+    ['Neuverbindungen', st ? st.reconnects : '–'],
+    ['Laufzeit Server', lastStatus ? fmtDuration(lastStatus.uptime_s) : '–'],
+    ['Pegel', dbUnit()],
+    ['Cookie', consent ? 'gespeichert (7 Tage)' : 'nicht gespeichert'],
+  ];
+  $('#sysinfo').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+}
+function fmtDuration(s) {
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return (d ? d + ' d ' : '') + (d || h ? h + ' h ' : '') + m + ' min';
+}
+
+/* ---------------- Zeichenschleife ---------------- */
+function frame() {
+  if (ui.tab === 'live') {
+    if (dirtySpec) { dirtySpec = false; drawSpectrum(); }
+    if (dirtyWf) { dirtyWf = false; drawWaterfall(); }
+  }
+  requestAnimationFrame(frame);
+}
+new ResizeObserver(() => { dirtySpec = dirtyWf = true; }).observe($('#spec-wrap'));
+new ResizeObserver(() => { dirtyWf = true; }).observe($('#wf-wrap'));
+
+/* ---------------- Start ---------------- */
+$('#version').textContent = VERSION;
+applyTheme();
+applyYInputs();
+showTab(ui.tab in { live: 1, events: 1, history: 1, settings: 1 } ? ui.tab : 'live');
+loadPlans();
+connect();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

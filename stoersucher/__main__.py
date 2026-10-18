@@ -1,7 +1,7 @@
 """Kommandozeile: ``python -m stoersucher``.
 
-Ab Version 0.1.0 verfügbar: Sweeps einer Quelle auf der Konsole ausgeben (``--dump``).
-Webserver und Überwachung folgen in späteren Versionen.
+Standard: Webserver mit Live-Oberfläche starten.
+``--dump``: Sweeps einer Quelle nur auf der Konsole ausgeben (ohne Webserver).
 """
 
 from __future__ import annotations
@@ -34,7 +34,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--speed", type=float, help="Abspieltempo für replay (0 = ohne Pause)")
     ap.add_argument("--interferer", choices=["microwave", "carrier", "wideband", "none"],
                     help="Störer im Simulator zuschalten")
-    ap.add_argument("--dump", action="store_true", help="Sweeps auf der Konsole ausgeben")
+    ap.add_argument("--host", help="Adresse des Webservers (z. B. 0.0.0.0 für das Heimnetz)")
+    ap.add_argument("--port", type=int, help="Port des Webservers")
+    ap.add_argument("--dump", action="store_true", help="nur Sweeps auf der Konsole ausgeben, kein Webserver")
     ap.add_argument("--count", type=int, default=0, help="nach N Sweeps beenden (0 = unbegrenzt)")
     ap.add_argument("--interval", type=float, default=1.0, help="Ausgabeintervall in Sekunden für --dump")
     ap.add_argument("--no-log-file", action="store_true", help="nur auf die Konsole protokollieren")
@@ -50,11 +52,16 @@ def apply_overrides(cfg: config_mod.Config, args: argparse.Namespace) -> None:
         changes["source"].setdefault("type", "replay")
     if args.speed is not None:
         changes.setdefault("source", {})["replay_speed"] = args.speed
+    if args.host:
+        changes.setdefault("web", {})["host"] = args.host
+    if args.port:
+        changes.setdefault("web", {})["port"] = args.port
     if args.interferer:
         changes.setdefault("simulator", {})["interferer"] = "" if args.interferer == "none" else args.interferer
     if changes:
-        # nur für diesen Lauf, nicht speichern
+        # nur für diesen Lauf: Pfad entfernen, damit Kommandozeilenwerte nicht gespeichert werden
         cfg.update(changes)
+        cfg.path = None
 
 
 def format_sweep(sweep: Sweep, sps: float, n_peaks: int = 3) -> str:
@@ -134,11 +141,33 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     log.info("Start", extra={"version": __version__, "source": cfg["source"]["type"]})
 
-    # Bis zur Weboberfläche (0.2.0) ist die Konsolenausgabe die einzige Betriebsart.
     try:
-        return asyncio.run(run_dump(cfg, args.count, args.interval))
+        if args.dump:
+            return asyncio.run(run_dump(cfg, args.count, args.interval))
+        return asyncio.run(run_web(cfg))
     except KeyboardInterrupt:
         return 0
+
+
+async def run_web(cfg: config_mod.Config) -> int:
+    from .engine import Engine
+    from .web.server import run_server
+
+    engine = Engine(cfg)
+    task = asyncio.create_task(run_server(engine, cfg["web"]["host"], cfg["web"]["port"]))
+    loop = asyncio.get_running_loop()
+    if sys.platform != "win32":
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, task.cancel)
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    except OSError as exc:
+        print(f"Webserver konnte nicht starten: {exc}", file=sys.stderr)
+        return 1
+    log.info("Beendet")
+    return 0
 
 
 if __name__ == "__main__":

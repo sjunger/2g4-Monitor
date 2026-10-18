@@ -60,8 +60,13 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "display": {
         # Optionaler Kalibrier-Offset in dB. Ungleich 0 -> Pegel gelten als "kalibriert (geschätzt)".
         "calibration_offset_db": 0.0,
-        "averaging": 0.1,
+        # Gleitender Mittelwert über etwa N Sweeps (exponentiell, alpha = 1/N)
+        "averaging_sweeps": 20,
+        # maximale Bildrate der Live-Anzeige (Spektren je Sekunde an die Oberfläche)
+        "max_fps": 10,
+        # Zeitraum des Wasserfalls; der Puffer hat immer ca. 600 Zeilen
         "waterfall_minutes": 5,
+        # "turbo" | "viridis" | "inferno" | "grau"
         "waterfall_colormap": "turbo",
     },
     "web": {
@@ -93,9 +98,14 @@ _RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("sweep", "vga_gain_db"): (0, 62),
     ("web", "port"): (1, 65535),
     ("storage", "retention_days"): (1, 3650),
-    ("display", "averaging"): (0.001, 1.0),
+    ("display", "averaging_sweeps"): (1, 1000),
+    ("display", "max_fps"): (1, 30),
+    ("display", "calibration_offset_db"): (-100, 100),
     ("display", "waterfall_minutes"): (1, 60),
 }
+
+
+COLORMAPS = ("turbo", "viridis", "inferno", "grau")
 
 
 class ConfigError(ValueError):
@@ -173,6 +183,10 @@ def validate(data: dict[str, dict[str, Any]]) -> None:
         raise ConfigError("sweep.lna_gain_db muss ein Vielfaches von 8 sein")
     if s["vga_gain_db"] % 2:
         raise ConfigError("sweep.vga_gain_db muss gerade sein")
+    if data["display"]["waterfall_colormap"] not in COLORMAPS:
+        raise ConfigError(f"Unbekannte Farbskala: {data['display']['waterfall_colormap']}")
+    if data["simulator"]["interferer"] not in ("", "microwave", "carrier", "wideband"):
+        raise ConfigError(f"Unbekannter Störer: {data['simulator']['interferer']}")
     if data["source"]["type"] not in ("hackrf", "simulator", "replay"):
         raise ConfigError(f"Unbekannter Quellentyp: {data['source']['type']}")
 

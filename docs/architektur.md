@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: Version 0.1.0. Abschnitte, die erst später umgesetzt werden, sind markiert.
+Stand: Version 0.2.0. Abschnitte, die erst später umgesetzt werden, sind markiert.
 
 ## Überblick
 
@@ -10,10 +10,10 @@ Stand: Version 0.1.0. Abschnitte, die erst später umgesetzt werden, sind markie
               └───────────┬────────────┘
                           │  Sweep (Zeit UTC, Frequenzachse, Pegel dB als float32)
               ┌───────────▼────────────┐
-              │  Engine / Verteiler    │  [0.2]
+              │  Engine / Verteiler    │
               └─┬─────────┬─────────┬──┘
                 │         │         │
-     Live (WebSocket)  Grundlinie  Speicher (SQLite, Minutenverdichtung)  [0.2 / 0.3 / 0.4]
+     Live (WebSocket)  Grundlinie  Speicher (SQLite, Minutenverdichtung)  [0.3 / 0.4]
                           │
                    Detektoren (Plugin)  [0.3]  →  Ereignisse  →  Klassifizierer (Stufe 3)
 ```
@@ -37,6 +37,26 @@ Stand: Version 0.1.0. Abschnitte, die erst später umgesetzt werden, sind markie
 | `sources/hackrf_sweep.py` | Parser, `SweepAssembler`, Subprozess‑Quelle |
 | `sources/simulator.py` | simulierte Sweeps |
 | `sources/replay.py` | Aufzeichnungen abspielen |
+| `engine.py` | Verteiler: Mittelwert, Spitzen je Bild, Wasserfallpuffer, Clients, Konfigurationsänderungen |
+| `web/server.py` | aiohttp: Oberfläche, REST‑API, WebSocket, Sicherheitsheader |
+| `web/static/index.html` | die gesamte Oberfläche (HTML, CSS, JS, SVG inline) |
+
+## Live-Datenweg
+
+1. Die Quelle liefert jeden Sweep an `Engine._on_sweep`. Dort werden der aktuelle Sweep,
+   die Spitze seit dem letzten Bild (`np.maximum`) und der exponentielle Mittelwert
+   (α = 1/`averaging_sweeps`) fortgeschrieben und die Wasserfallzeile befüllt. Danach
+   werden alle `sweep_handlers` aufgerufen (ab 0.3: Grundlinie und Detektoren).
+2. Ein Takt mit `max_fps` erzeugt daraus ein Bild (aktuell, Spitze, Mittelwert) und
+   verteilt es an alle WebSocket‑Clients. Die HackRF liefert ca. 80 Sweeps/s, angezeigt
+   werden z. B. 10 Bilder/s. Über die Spitze gehen dabei keine kurzen Bursts verloren.
+3. Jeder Client hat eine eigene Warteschlange. Ist sie voll, wird die älteste Nachricht
+   verworfen, damit ein langsames Smartphone den Server nicht ausbremst.
+4. Beim Verbinden erhält der Client `hello` (Version, Raster, Anzeigeeinstellungen,
+   Status) und den bisherigen Wasserfallverlauf.
+
+Binärformat siehe Kopfkommentar in `engine.py` (Kopf 24 Byte, danach float32‑Felder).
+Max‑Hold wird im Browser geführt, damit jeder Nutzer ihn unabhängig zurücksetzen kann.
 
 ## Datenmodell
 
@@ -127,7 +147,9 @@ register_plan(ChannelPlan(
 ))
 ```
 
-Die Oberfläche lädt alle registrierten Raster über `GET /api/channelplans` *(ab 0.2.0)*.
+Die Oberfläche lädt alle registrierten Raster über `GET /api/channelplans`. Überlappende
+Kanäle werden automatisch auf mehrere Spuren verteilt. `highlight=True` zeichnet einen
+Kanal kräftiger und hinterlegt ihn im Spektrum.
 
 ## Sicherheit
 
