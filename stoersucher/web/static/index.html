@@ -462,7 +462,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
           <label class="field"><span>Quelle</span>
             <select name="source.type">
               <option value="hackrf">HackRF (hackrf_sweep)</option>
-              <option value="simulator">Simulator</option>
+              <option value="simulator">Simulator (nur zum Testen)</option>
               <option value="replay">Aufzeichnung abspielen</option>
             </select></label>
           <label class="field"><span>Pfad hackrf_sweep</span><input name="source.hackrf_sweep_path" type="text" spellcheck="false"></label>
@@ -538,6 +538,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
           <dl class="kv" id="sysinfo"></dl>
           <div class="actions">
             <button type="button" class="btn" id="cookie-revoke">Cookie löschen / Einwilligung widerrufen</button>
+            <button type="button" class="btn" id="shutdown-btn" style="display:none">Programm beenden</button>
           </div>
         </fieldset>
       </div>
@@ -777,6 +778,7 @@ function connect() {
   ws.onopen = () => { wsConnected = true; wsBackoff = 1000; };
   ws.onmessage = ev => typeof ev.data === 'string' ? onJson(JSON.parse(ev.data)) : onBinary(ev.data);
   ws.onclose = async () => {
+    if (shuttingDown) return;
     wsConnected = false; renderStatus();
     const a = await loadAuth();
     if (a.required && !a.logged_in) { showLogin('Sitzung abgelaufen – bitte erneut anmelden.'); return; }
@@ -1558,6 +1560,15 @@ $('#token-remove').onclick = async () => {
   if (!confirm('API-Token widerrufen? Skripte mit diesem Token verlieren den Zugriff.')) return;
   if (await authCall('DELETE', '/api/auth/token')) { toast('Token widerrufen.'); $('#token-box').innerHTML = ''; renderNetInfo(); }
 };
+let shuttingDown = false;
+$('#shutdown-btn').onclick = async () => {
+  if (!confirm('Programm beenden? Die Überwachung stoppt, bis es wieder gestartet wird.')) return;
+  if (await authCall('POST', '/api/shutdown')) {
+    shuttingDown = true;
+    document.body.innerHTML = `<div style="display:grid;place-items:center;min-height:100vh;padding:16px;text-align:center">
+      <div><h2>Störsucher beendet</h2><p style="color:var(--muted)">Zum erneuten Start das Symbol „Störsucher“ doppelklicken.</p></div></div>`;
+  }
+};
 $('#restart-btn').onclick = async () => {
   if (!confirm('Programm jetzt neu starten? Die Verbindung wird kurz unterbrochen.')) return;
   if (await authCall('POST', '/api/restart')) toast('Programm startet neu …', 'warn', 8000);
@@ -1580,6 +1591,7 @@ async function loadStorageInfo() {
   } catch (e) { /* ignorieren */ }
 }
 function updateSysinfo() {
+  $('#shutdown-btn').style.display = lastStatus && !lastStatus.service_managed ? '' : 'none';
   const st = lastStatus && lastStatus.source;
   const rows = [
     ['Version', VERSION],

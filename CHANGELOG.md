@@ -6,6 +6,24 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.1.0] – 2026-10-18
+
+### Hinzugefügt
+- Start per Doppelklick unter macOS: `tools/macos_app.py` legt „Störsucher.app“ mit
+  eigenem Symbol auf dem Schreibtisch an. Sie startet den Störsucher mit dem HackRF im
+  Hintergrund (falls nötig) und öffnet die Oberfläche; ein zweiter Doppelklick öffnet nur
+  die Oberfläche.
+- „Programm beenden“ in der Oberfläche (*Einstellungen → System*) und
+  `POST /api/shutdown`; im systemd-Dienst ausgeblendet bzw. abgewiesen.
+- Kommandozeilenoption `--leise` (Konsole nur Warnungen, vollständiges Protokoll in der Datei).
+
+### Geändert
+- **Standardquelle ist jetzt der HackRF** statt des Simulators. Der Simulator ist in der
+  Oberfläche als „nur zum Testen“ gekennzeichnet.
+- `hackrf_sweep` wird auch ohne passenden PATH gefunden (`/opt/homebrew/bin`,
+  `/usr/local/bin`, `/usr/bin` …) – wichtig beim Start aus dem Finder oder als Dienst.
+- README: Inbetriebnahme beginnt mit dem HackRF, neuer Abschnitt zum Start per Doppelklick.
+
 ## [1.0.0] – 2026-10-18
 
 Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse, Verlauf).
@@ -221,6 +239,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.1.0]: ./
 [1.0.0]: ./
 [0.5.0]: ./
 [0.4.0]: ./

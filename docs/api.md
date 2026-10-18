@@ -24,12 +24,13 @@ curl -H "Authorization: Bearer $TOKEN" http://raspberrypi.local:8240/api/status
 | Methode und Pfad | Beschreibung |
 |---|---|
 | `GET /api/version` | `{"name", "version"}` |
-| `GET /api/status` | Quelle (Zustand, Sweeps/s, Verstärkung, Zähler), Überwachung (Lernphase, laufende Ereignisse), Laufzeit, Clients |
+| `GET /api/status` | Quelle (Zustand, Sweeps/s, Verstärkung, Zähler), Überwachung (Lernphase, laufende Ereignisse), Laufzeit, Clients, `service_managed` |
 | `GET /api/config` | Konfiguration; Hashes ersetzt durch `password_set` / `api_token_set` |
 | `PUT /api/config` | Änderungen `{"abschnitt": {"schlüssel": wert}}`; Antwort `{"ok", "notes", "config"}` oder `400 {"error"}` |
 | `GET /api/channelplans` | Kanalraster mit Kanälen (`label`, `f_low_mhz`, `f_high_mhz`, `f_center_mhz`, `highlight`) |
 | `POST /api/simulator` | `{"interferer": "microwave"}` – Störer im Simulator umschalten |
 | `POST /api/restart` | Programm geordnet neu starten |
+| `POST /api/shutdown` | Programm beenden (nicht im systemd‑Dienst: dann `409`) |
 
 ## Überwachung und Ereignisse
 

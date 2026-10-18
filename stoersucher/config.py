@@ -21,8 +21,8 @@ CONFIG_VERSION = 2
 # Standardwerte. Struktur: Abschnitt -> Schlüssel -> Wert.
 DEFAULTS: dict[str, dict[str, Any]] = {
     "source": {
-        # "hackrf" | "simulator" | "replay"
-        "type": "simulator",
+        # "hackrf" (Standard) | "simulator" (nur zum Testen ohne Hardware) | "replay" (Aufzeichnung)
+        "type": "hackrf",
         # Pfad zu hackrf_sweep (unter Windows z. B. "C:/hackrf/bin/hackrf_sweep.exe")
         "hackrf_sweep_path": "hackrf_sweep",
         # Optional: Seriennummer, falls mehrere HackRF angeschlossen sind

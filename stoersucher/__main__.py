@@ -45,6 +45,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--count", type=int, default=0, help="nach N Sweeps beenden (0 = unbegrenzt)")
     ap.add_argument("--interval", type=float, default=1.0, help="Ausgabeintervall in Sekunden für --dump")
     ap.add_argument("--no-log-file", action="store_true", help="nur auf die Konsole protokollieren")
+    ap.add_argument("--leise", action="store_true",
+                    help="Konsole nur Warnungen/Fehler (z. B. beim Start per Desktop-Symbol)")
     ap.add_argument("befehl", nargs="?", choices=["passwort", "token"],
                     help="passwort: Zugangspasswort setzen · token: API-Token erzeugen")
     ap.add_argument("--entfernen", action="store_true", help="mit passwort/token: Schutz entfernen")
@@ -181,7 +183,8 @@ def main(argv: list[str] | None = None) -> int:
         setup_logging("WARNING", None)
         return run_admin(cfg, args.befehl, args.entfernen)
     lc = cfg["logging"]
-    setup_logging(lc["level"], None if args.no_log_file else lc["dir"], lc["format"], lc["max_bytes"], lc["backup_count"])
+    setup_logging(lc["level"], None if args.no_log_file else lc["dir"], lc["format"], lc["max_bytes"], lc["backup_count"],
+                  console_level="WARNING" if args.leise else None)
     try:
         apply_overrides(cfg, args)
     except config_mod.ConfigError as exc:

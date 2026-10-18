@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import shutil
 import sys
 from collections import deque
@@ -244,6 +245,26 @@ def _last_line(text: str) -> str:
     return lines[-1] if lines else ""
 
 
+# Übliche Installationsorte – per Doppelklick gestartete Programme (macOS Finder,
+# systemd) kennen den PATH der Shell nicht, z. B. fehlt /opt/homebrew/bin.
+_SEARCH_DIRS = ("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin",
+                "C:/Program Files/HackRF/bin", "C:/hackrf/bin")
+
+
+def find_executable(name: str) -> str | None:
+    """Programm über PATH und übliche Installationsorte finden."""
+    found = shutil.which(name)
+    if found:
+        return found
+    if os.path.sep in name or "/" in name:
+        return None  # ausdrücklicher Pfad, der nicht existiert
+    for d in _SEARCH_DIRS:
+        for candidate in (os.path.join(d, name), os.path.join(d, name + ".exe")):
+            if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+                return candidate
+    return None
+
+
 @register_source("hackrf")
 class HackRFSweepSource(SweepSource):
     """Liest Sweeps aus ``hackrf_sweep`` (Subprozess)."""
@@ -262,7 +283,7 @@ class HackRFSweepSource(SweepSource):
                    cfg["source"]["serial"], cfg["sweep"]["watchdog_s"])
 
     def _resolve_executable(self) -> str:
-        path = shutil.which(self.executable)
+        path = find_executable(self.executable)
         if path is None:
             hint = " (Homebrew: brew install hackrf)" if sys.platform == "darwin" else ""
             raise SourceError(f"Programm '{self.executable}' nicht gefunden{hint}", retry=True)

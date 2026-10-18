@@ -192,3 +192,18 @@ async def test_neustart_ohne_hauptprogramm(client):
     lc._shutdown = None
     r = await client.post("/api/restart")
     assert r.status == 409
+
+
+async def test_beenden_nicht_als_dienst_und_ohne_hauptprogramm(client, monkeypatch):
+    import stoersucher.lifecycle as lc
+    lc._shutdown = None
+    assert (await client.post("/api/shutdown")).status == 409
+    called = []
+    lc._shutdown = lambda: called.append(1)
+    monkeypatch.setenv("INVOCATION_ID", "abc")              # systemd-Dienst
+    r = await client.post("/api/shutdown")
+    assert r.status == 409 and "systemctl" in (await r.json())["error"] and not called
+    assert (await (await client.get("/api/status")).json())["service_managed"] is True
+    monkeypatch.delenv("INVOCATION_ID")
+    assert (await client.post("/api/shutdown")).status == 200 and called == [1]
+    lc._shutdown = None

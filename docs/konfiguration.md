@@ -22,8 +22,8 @@ Eine Vorlage mit allen Werten: [`stoersucher.example.toml`](../stoersucher.examp
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
-| `type` | `"simulator"` | `"hackrf"` (hackrf_sweep), `"simulator"` oder `"replay"` (Aufzeichnung) |
-| `hackrf_sweep_path` | `"hackrf_sweep"` | Programm `hackrf_sweep`, ggf. mit vollem Pfad |
+| `type` | `"hackrf"` | `"hackrf"` (hackrf_sweep), `"replay"` (Aufzeichnung) oder `"simulator"` (nur zum Testen ohne Hardware) |
+| `hackrf_sweep_path` | `"hackrf_sweep"` | Programm `hackrf_sweep`; ohne Pfad wird im PATH und in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin` gesucht |
 | `serial` | `""` | Seriennummer des HackRF, wenn mehrere angeschlossen sind |
 | `replay_file` | `""` | Aufzeichnung für `replay` (Format von hackrf_sweep, auch `.gz`) |
 | `replay_speed` | `1.0` | Abspieltempo: 1 = Echtzeit, 2 = doppelt, 0 = ohne Pause |

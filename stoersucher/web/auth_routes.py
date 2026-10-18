@@ -14,6 +14,7 @@ API:
     POST   /api/auth/token      neuen API-Token erzeugen (wird nur einmal angezeigt)
     DELETE /api/auth/token      API-Token widerrufen
     POST   /api/restart         Programm geordnet neu starten
+    POST   /api/shutdown        Programm beenden (nicht im systemd-Dienst)
 """
 
 from __future__ import annotations
@@ -182,6 +183,15 @@ async def api_restart(request: web.Request) -> web.Response:
     return web.json_response({"ok": True})
 
 
+async def api_shutdown(request: web.Request) -> web.Response:
+    if lifecycle.service_managed():
+        return web.json_response({"error": "Läuft als Dienst – bitte mit 'sudo systemctl stop stoersucher' beenden"},
+                                 status=409)
+    if not lifecycle.request_shutdown():
+        return web.json_response({"error": "Beenden ist in dieser Betriebsart nicht möglich"}, status=409)
+    return web.json_response({"ok": True})
+
+
 def setup(app: web.Application, auth: Auth) -> None:
     app[AUTH_KEY] = auth
     app.router.add_get("/api/auth", api_auth_status)
@@ -192,3 +202,4 @@ def setup(app: web.Application, auth: Auth) -> None:
     app.router.add_post("/api/auth/token", api_token_create)
     app.router.add_delete("/api/auth/token", api_token_delete)
     app.router.add_post("/api/restart", api_restart)
+    app.router.add_post("/api/shutdown", api_shutdown)

@@ -3,7 +3,7 @@
 Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑ISM‑Band**
 (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als Empfänger.
 
-> **Version 1.0.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.1.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
@@ -114,23 +114,33 @@ Unter Windows heißt der Pfad `.venv\Scripts\pip` bzw. `.venv\Scripts\python`.
 
 ## Inbetriebnahme
 
-Ohne Hardware mit dem Simulator:
+HackRF anstecken und starten:
 
 ```bash
-.venv/bin/python -m stoersucher --source simulator
+.venv/bin/python -m stoersucher
 ```
 
-Dann im Browser öffnen: <http://localhost:8240/>
+Dann im Browser öffnen: <http://localhost:8240/>. Die Software arbeitet standardmäßig mit
+dem **HackRF**. Fehlt das Gerät, zeigt die Oberfläche das an und verbindet automatisch,
+sobald es angesteckt wird. Beenden mit Strg+C oder in der Oberfläche unter
+*Einstellungen → System → Programm beenden*.
 
-Mit dem HackRF:
+### Start per Doppelklick (macOS)
+
+Einmalig ein Programmsymbol „Störsucher“ auf dem Schreibtisch anlegen:
 
 ```bash
-.venv/bin/python -m stoersucher --source hackrf
+.venv/bin/python tools/macos_app.py
 ```
 
-Ohne Kommandozeilenoptionen gilt die Quelle aus `stoersucher.toml`. Sie lässt sich auch in
-der Oberfläche unter *Einstellungen → Datenquelle* umschalten. Werden Optionen wie
-`--source` angegeben, speichert die Oberfläche Änderungen nur bis zum Neustart.
+Ein Doppelklick startet dann den Störsucher mit dem HackRF im Hintergrund und öffnet die
+Oberfläche im Browser. Läuft er schon, öffnet sich nur die Oberfläche. Das Symbol lässt
+sich auch ins Dock ziehen oder mit `--ziel /Applications` in den Programme‑Ordner legen.
+Es verwendet `stoersucher.toml` im Projektverzeichnis (wird beim ersten Mal für den
+HackRF angelegt). Daten liegen in `data/`, Protokolle in `logs/`. Wird das Projekt
+verschoben, das Symbol mit demselben Befehl neu anlegen.
+
+### Weitere Betriebsarten
 
 Eine Aufzeichnung abspielen:
 
@@ -147,10 +157,18 @@ hackrf_sweep -f 2400:2500 -w 250000 -l 16 -g 20 -a 0 -p 0 -r aufnahme.txt
 Nur Konsolenausgabe ohne Webserver:
 
 ```bash
-.venv/bin/python -m stoersucher --source hackrf --dump
+.venv/bin/python -m stoersucher --dump
 ```
 
-Weitere Optionen: `python -m stoersucher --help`. Beenden mit Strg+C.
+Ohne Hardware zum Ausprobieren der Oberfläche (simulierte Signale, **keine echte Messung**):
+
+```bash
+.venv/bin/python -m stoersucher --source simulator --interferer microwave
+```
+
+Die Quelle lässt sich auch in der Oberfläche unter *Einstellungen → Datenquelle*
+umschalten. Werden Optionen wie `--source` angegeben, speichert die Oberfläche Änderungen
+nur bis zum Neustart. Weitere Optionen: `python -m stoersucher --help`.
 
 ## Bedienung
 
@@ -232,7 +250,7 @@ Wichtige Werte:
 
 | Abschnitt | Schlüssel | Standard | Bedeutung |
 |---|---|---|---|
-| `source` | `type` | `simulator` | `hackrf`, `simulator` oder `replay` |
+| `source` | `type` | `hackrf` | `hackrf`, `replay` (Aufzeichnung) oder `simulator` (nur zum Testen) |
 | `source` | `hackrf_sweep_path` | `hackrf_sweep` | Pfad zum Programm |
 | `sweep` | `freq_min_mhz` / `freq_max_mhz` | 2400 / 2500 | Frequenzbereich |
 | `sweep` | `bin_width_hz` | 250000 | gewünschte Auflösung (wird von hackrf_sweep gerundet) |

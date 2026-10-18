@@ -60,3 +60,10 @@ def _eigenes_arbeitsverzeichnis(tmp_path, monkeypatch):
     """Jeder Test läuft in einem eigenen temporären Verzeichnis, damit relative Pfade
     (z. B. ``data/``, ``logs/``) nicht im Projekt landen."""
     monkeypatch.chdir(tmp_path)
+
+
+@pytest.fixture(autouse=True)
+def _simulator_als_standard(monkeypatch):
+    """Standardquelle ist im Betrieb der echte HackRF – Tests sollen ihn nie ansprechen."""
+    from stoersucher import config as config_mod
+    monkeypatch.setitem(config_mod.DEFAULTS["source"], "type", "simulator")

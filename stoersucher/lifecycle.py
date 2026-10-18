@@ -29,6 +29,20 @@ def request_restart() -> bool:
     return True
 
 
+def request_shutdown() -> bool:
+    """Geordnet beenden (ohne Neustart)."""
+    if _shutdown is None:
+        return False
+    log.info("Beenden angefordert")
+    _shutdown()
+    return True
+
+
+def service_managed() -> bool:
+    """Läuft das Programm als systemd-Dienst? (Dann startet systemd es nach dem Beenden neu.)"""
+    return bool(os.environ.get("INVOCATION_ID"))
+
+
 def restart_requested() -> bool:
     return _restart_requested
 

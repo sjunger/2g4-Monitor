@@ -28,7 +28,7 @@ from typing import Callable
 
 import numpy as np
 
-from . import __version__
+from . import __version__, lifecycle
 from .config import Config
 from .detectors import Event
 from .model import FrequencyAxis, SourceStatus, Sweep, SweepSettings
@@ -318,6 +318,7 @@ class Engine:
             "source": st.to_dict() if st else None,
             "clients": len(self.clients),
             "monitoring": self.monitor.status(),
+            "service_managed": lifecycle.service_managed(),
         }
 
     def status_message(self) -> dict:

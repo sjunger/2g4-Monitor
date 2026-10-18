@@ -52,7 +52,7 @@ class JsonFormatter(logging.Formatter):
 
 
 def setup_logging(level: str = "INFO", log_dir: str | None = "logs", fmt: str = "text",
-                  max_bytes: int = 5_000_000, backup_count: int = 5) -> None:
+                  max_bytes: int = 5_000_000, backup_count: int = 5, console_level: str | None = None) -> None:
     formatter: logging.Formatter = JsonFormatter() if fmt == "json" else KeyValueFormatter()
     root = logging.getLogger()
     root.setLevel(level.upper())
@@ -61,6 +61,8 @@ def setup_logging(level: str = "INFO", log_dir: str | None = "logs", fmt: str = 
 
     console = logging.StreamHandler()
     console.setFormatter(formatter)
+    if console_level:
+        console.setLevel(console_level.upper())
     root.addHandler(console)
 
     if log_dir:
