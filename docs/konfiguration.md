@@ -7,9 +7,9 @@ Raspberry Pi verwendet `/etc/stoersucher/stoersucher.toml`.
 - Fehlt die Datei, wird sie beim ersten Start mit Standardwerten angelegt.
 - Fehlende Werte werden mit Standardwerten ergänzt, unbekannte ignoriert. Beides steht
   im Protokoll.
-- `config_version` kennzeichnet das Format (aktuell **2**). Ältere Dateien werden beim
+- `config_version` kennzeichnet das Format (aktuell **3**). Ältere Dateien werden beim
   Laden migriert und neu gespeichert. Von 1 auf 2 werden Klartext‑Passwort und ‑Token
-  durch Hashes ersetzt.
+  durch Hashes ersetzt, von 2 auf 3 wird der Klassifizierer `funkvideo` eingeschaltet.
 - Die meisten Werte lassen sich in der Oberfläche unter *Einstellungen* ändern. Sie werden
   sofort in die Datei geschrieben.
 - Kommandozeilenoptionen wie `--source` oder `--host` gelten nur für den jeweiligen Lauf.
@@ -87,7 +87,7 @@ in dieser Datei.
 | `detect_interval_s` | `0.5` | Auswertetakt |
 | `smoothing_s` | `2.0` | Glättungsfenster (gleitender Mittelwert vor dem Schwellwertvergleich) |
 | `detectors` | `["schwelle"]` | aktive Detektoren (Plugins) |
-| `classifiers` | `[]` | aktive Klassifizierer (Plugins, Stufe 3) |
+| `classifiers` | `["funkvideo"]` | aktive Klassifizierer (Plugins); `funkvideo` erkennt analoges Funkvideo 2,4/5,8 GHz |
 | `exclusions` | `[]` | Ausschlussbereiche, siehe unten |
 
 Ausschlussbereiche, z. B. für das eigene WLAN auf Kanal 6:

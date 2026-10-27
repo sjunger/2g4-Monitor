@@ -26,6 +26,7 @@ from typing import Any, Iterable
 
 import numpy as np
 
+from ..bands import non_eu_sql
 from ..detectors import Event, Guess
 from ..model import FrequencyAxis
 
@@ -229,6 +230,9 @@ class Database:
             where.append("(COALESCE(end_ts, last_seen, start) - start) >= ?"); args.append(float(f["min_duration_s"]))
         if f.get("min_peak_db") is not None:
             where.append("peak_db >= ?"); args.append(float(f["min_peak_db"]))
+        if f.get("non_eu"):   # nur Ereignisse überwiegend außerhalb der EU-Zuteilung
+            cond, cargs = non_eu_sql()
+            where.append(cond); args += cargs
         return (" WHERE " + " AND ".join(where)) if where else "", args
 
     def query_events(self, filters: dict | None = None, sort: str = "start", desc: bool = True,

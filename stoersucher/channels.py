@@ -54,8 +54,10 @@ def _wifi() -> ChannelPlan:
     for n in range(1, 14):
         center = 2412 + 5 * (n - 1)
         chans.append(Channel(f"WLAN {n}", center - 10, center + 10, highlight=n in (1, 6, 11)))
+    # Kanal 14: nur Japan (802.11b, 22 MHz) – Aktivität deutet auf nicht EU-konforme Geräte
+    chans.append(Channel("WLAN 14", 2473, 2495, note="nur Japan (802.11b), nicht EU", style="extended"))
     return ChannelPlan("wifi", "WLAN 2,4 GHz", "#3b82f6", chans,
-                       "Kanäle 1–13, Mitte 2412 + 5·(n−1) MHz, 20 MHz breit")
+                       "Kanäle 1–13, Mitte 2412 + 5·(n−1) MHz, 20 MHz breit; Kanal 14 (nur Japan) gekennzeichnet")
 
 
 def _bluetooth() -> ChannelPlan:
@@ -74,6 +76,25 @@ def _zigbee() -> ChannelPlan:
         chans.append(Channel(f"Zigbee {k}", center - 1, center + 1))
     return ChannelPlan("zigbee", "Zigbee / IEEE 802.15.4", "#10b981", chans,
                        "Kanäle 11–26, Mitte 2405 + 5·(k−11) MHz, 2 MHz breit")
+
+
+def _reg24() -> ChannelPlan:
+    """Zuteilung im 2,4-GHz-Bereich."""
+    chans = [
+        Channel("ISM 2400–2483,5 (EU)", 2400, 2483.5, note="EU: WLAN, Bluetooth, Zigbee, SRD, Mikrowelle"),
+        Channel("außerhalb ISM – nicht EU", 2483.5, 2500, highlight=True, style="extended",
+                note="kein ISM: hier sollte weder WLAN noch Bluetooth senden (EU: Satellitenfunk-Downlink)"),
+    ]
+    return ChannelPlan("reg24", "Bereiche 2,4 GHz", "#64748b", chans,
+                       "EU-ISM-Band, Bereich oberhalb 2483,5 MHz gekennzeichnet")
+
+
+def _video24() -> ChannelPlan:
+    """Analoge Funkvideo-/AV-Sender 2,4 GHz (Funkkameras, Babyphones, AV-Sender)."""
+    chans = [Channel(f"V{i}", f - 9, f + 9, note=f"Funkvideo 2,4 GHz, {f} MHz (EU: max. 10 mW)")
+             for i, f in enumerate((2414, 2432, 2450, 2468), 1)]
+    return ChannelPlan("video24", "Funkvideo 2,4 GHz", "#ef4444", chans,
+                       "analoge Funkkameras, Babyphones, AV-Sender: Kanäle 2414/2432/2450/2468 MHz")
 
 
 def _wifi5() -> ChannelPlan:
@@ -156,5 +177,5 @@ def get_plan(plan_id: str) -> ChannelPlan:
     return _PLANS[plan_id]
 
 
-for _p in (_wifi(), _bluetooth(), _zigbee(), _qo100(), _wifi5(), _reg5(), _video58()):
+for _p in (_wifi(), _bluetooth(), _zigbee(), _qo100(), _reg24(), _video24(), _wifi5(), _reg5(), _video58()):
     register_plan(_p)

@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: Version 1.2.0.
+Stand: Version 1.3.0.
 
 ## Überblick
 
@@ -42,6 +42,7 @@ Stand: Version 1.2.0.
 | `monitor.py` | Überwachung: Grundlinie, Detektoren, Klassifizierer, Ausschlüsse, Ereignisliste |
 | `detectors/base.py` | Plugin‑Schnittstellen `Detector`, `Classifier`, Datentyp `Event`, Registry |
 | `detectors/threshold.py` | Schwellwert‑Detektor (Stufe 2) |
+| `detectors/funkvideo.py` | erster Klassifizierer: analoges Funkvideo 2,4/5,8 GHz |
 | `storage/db.py` | SQLite: Schema, Migrationen, Ereignisse, Historie, Aufbewahrung |
 | `storage/history.py` | Minutenverdichtung, Rohdaten‑Ringpuffer |
 | `storage/__init__.py` | Speicherdienst: gebündeltes Schreiben, Abfragen, Heatmap, Histogramm, CSV |
@@ -176,7 +177,10 @@ Die Überwachung (`monitor.py`) hängt als `sweep_handler` an der Engine. Je Swe
    Start übernommen, wenn Raster, Verstärkung und Zeitfenster passen.
 2. gibt den Sweep nach der Lernphase an alle **Detektoren** weiter (Kontext: Raster,
    Grundlinie, Ausschlussmaske, Parameter, Verstärkung).
-3. lässt beendete Ereignisse von allen **Klassifizierern** um Vermutungen ergänzen.
+3. lässt Ereignisse von allen **Klassifizierern** um Vermutungen ergänzen – beim Beginn,
+   laufend (höchstens einmal je Sekunde) und beim Ende. Jeder Klassifizierer liefert
+   höchstens eine Vermutung, die bei jeder Prüfung neu bestimmt wird. Eine neue
+   Vermutung wird einmal je Ereignis als Hinweis an die Oberfläche gemeldet.
 
 Schnittstellen (`detectors/base.py`):
 
@@ -232,6 +236,15 @@ Danach in `detectors/__init__.py` importieren und in der Konfiguration
 
 Ausschlussbereiche (`[monitor] exclusions`) werden als Maske an die Detektoren übergeben.
 Dort wird nichts gemeldet, die Grundlinie lernt aber weiter.
+
+## Zuteilung (nicht EU)
+
+Jedes Band nennt Zonen außerhalb der EU‑Zuteilung (`Band.non_eu`). `non_eu_label()`
+prüft, ob ein Ereignis überwiegend darin liegt: Mitte in der Zone oder mindestens die
+Hälfte der Bandbreite. `non_eu_sql()` formuliert dieselbe Regel als SQL‑Bedingung für
+den Filter. Ein Test stellt sicher, dass beide Fassungen übereinstimmen. Die Kennzeichnung
+wird aus der Frequenz berechnet, nicht gespeichert, und gilt deshalb auch für ältere
+Ereignisse.
 
 ## Bänder
 

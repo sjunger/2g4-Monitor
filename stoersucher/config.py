@@ -16,7 +16,7 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-CONFIG_VERSION = 2
+CONFIG_VERSION = 3
 
 # Standardwerte. Struktur: Abschnitt -> Schlüssel -> Wert.
 DEFAULTS: dict[str, dict[str, Any]] = {
@@ -94,7 +94,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "smoothing_s": 2.0,
         # aktive Detektoren und Klassifizierer (Plugin-Namen)
         "detectors": ["schwelle"],
-        "classifiers": [],
+        "classifiers": ["funkvideo"],
         # Ausschlussbereiche, z. B. { f_low_mhz = 2427.0, f_high_mhz = 2447.0, label = "Eigenes WLAN" }
         "exclusions": [],
     },
@@ -336,6 +336,19 @@ def _apply_band(sweep: dict[str, Any], changed: dict[str, Any]) -> None:
         sweep["band"] = detect_band(sweep["freq_min_mhz"], sweep["freq_max_mhz"], sweep["bin_width_hz"])
 
 
+def _migrate_2_to_3(raw: dict[str, Any]) -> dict[str, Any]:
+    """Version 2 → 3: Klassifizierer „funkvideo“ einschalten (bis 1.2 gab es keine)."""
+    raw = copy.deepcopy(raw)
+    mon = raw.setdefault("monitor", {})
+    cls = list(mon.get("classifiers", []))
+    if "funkvideo" not in cls:
+        cls.append("funkvideo")
+        log.info("Konfiguration migriert: Klassifizierer „funkvideo“ eingeschaltet")
+    mon["classifiers"] = cls
+    raw["config_version"] = 3
+    return raw
+
+
 def merge_with_defaults(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Rohdaten mit Standardwerten ergänzen. Fehlende/unbekannte Werte protokollieren."""
     version = raw.get("config_version")
@@ -345,6 +358,8 @@ def merge_with_defaults(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
         log.warning("Konfiguration stammt aus neuerer Version (%s > %d)", version, CONFIG_VERSION)
     if version is not None and version < 2:
         raw = _migrate_1_to_2(raw)
+    if version is not None and version < 3:
+        raw = _migrate_2_to_3(raw)
 
     result = copy.deepcopy(DEFAULTS)
     for section, values in raw.items():

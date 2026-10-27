@@ -58,6 +58,7 @@ class Monitor:
         self.active: dict[int, Event] = {}
         self.events_total = 0
         self._last_update_sent: dict[int, float] = {}
+        self._notified: dict[int, set] = {}   # bereits gemeldete Vermutungen je Ereignis
         self._last_save = time.monotonic()
         self._build_plugins()
 
@@ -189,11 +190,13 @@ class Monitor:
             self._last_update_sent[ev.id] = time.monotonic()
             log.info("Ereignis begonnen", extra={"id": ev.id, "f_mhz": round(ev.f_center_hz / 1e6, 3),
                                                   "bw_mhz": round(ev.bandwidth_hz / 1e6, 3)})
+            self._classify(ev, ctx)
             self.on_event("started", ev)
         elif upd.kind == "updated":
             now = time.monotonic()
             if now - self._last_update_sent.get(ev.id, 0) >= UPDATE_INTERVAL_S:
                 self._last_update_sent[ev.id] = now
+                self._classify(ev, ctx)   # laufend: Vermutungen erscheinen schon während des Ereignisses
                 self.on_event("updated", ev)
         elif upd.kind == "merged":
             self.active.pop(ev.id, None)
@@ -207,20 +210,32 @@ class Monitor:
         elif upd.kind == "ended":
             self.active.pop(ev.id, None)
             self._last_update_sent.pop(ev.id, None)
-            if ctx is not None:
-                for c in self.classifiers:
-                    try:
-                        guess = c.classify(ev, ctx)
-                    except Exception:
-                        log.exception("Fehler im Klassifizierer %s", c.name)
-                        continue
-                    if guess is not None:
-                        guess.classifier = guess.classifier or c.name
-                        ev.guesses.append(guess)
+            self._classify(ev, ctx)
+            self._notified.pop(ev.id, None)
             log.info("Ereignis beendet", extra={
                 "id": ev.id, "f_mhz": round(ev.f_center_hz / 1e6, 3), "dauer_s": round(ev.duration_s, 1),
                 "spitze_db": round(ev.peak_db, 1), "tastgrad": round(ev.duty_cycle, 2)})
             self.on_event("ended", ev)
+
+    def _classify(self, ev: Event, ctx: DetectorContext | None) -> None:
+        """Vermutungen aller Klassifizierer neu bestimmen (je Klassifizierer höchstens eine)."""
+        if ctx is None or not self.classifiers:
+            return
+        guesses = []
+        for c in self.classifiers:
+            try:
+                guess = c.classify(ev, ctx)
+            except Exception:
+                log.exception("Fehler im Klassifizierer %s", c.name)
+                continue
+            if guess is not None:
+                guess.classifier = guess.classifier or c.name
+                guesses.append(guess)
+                key = (guess.classifier, guess.signal_type)
+                if key not in self._notified.setdefault(ev.id, set()):
+                    self._notified[ev.id].add(key)
+                    self.on_notice(f"Ereignis {ev.id}: vermutlich {guess.signal_type} ({guess.detail})", "warn")
+        ev.guesses = guesses
 
     def _end_all(self) -> None:
         ctx = None

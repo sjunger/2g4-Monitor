@@ -49,7 +49,7 @@ def test_kanalraster_5ghz():
     assert len(ext) == 1 and (ext[0].f_low_mhz, ext[0].f_high_mhz) == (5875, 5925)
     video = get_plan("video58").channels
     assert len(video) == 40 and {c.lane for c in video} == {0, 1, 2, 3, 4}
-    assert all(set(BANDS[b].plans) <= {"wifi", "bluetooth", "zigbee", "qo100", "wifi5", "reg5", "video58"} for b in BANDS)
+    assert all(set(BANDS[b].plans) <= {"wifi", "bluetooth", "zigbee", "qo100", "reg24", "video24", "wifi5", "reg5", "video58"} for b in BANDS)
 
 
 def test_simulator_5ghz():

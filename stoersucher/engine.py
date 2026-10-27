@@ -278,7 +278,11 @@ class Engine:
 
     def _on_event(self, kind: str, event: Event) -> None:
         self.storage.on_event(kind, event)
-        self.broadcast_json({"type": "event", "action": kind, "event": event.to_dict()})
+        data = event.to_dict()
+        self.broadcast_json({"type": "event", "action": kind, "event": data})
+        if kind == "started" and data["non_eu"]:
+            self.notice(f"Ereignis {event.id} außerhalb der EU-Zuteilung: {data['f_center_mhz']:.1f} MHz "
+                        f"({data['non_eu']})".replace(".", ",", 1), "warn")
 
     def _on_baseline(self, levels: np.ndarray) -> None:
         self.broadcast_bytes(pack(KIND_BASELINE, 0, time.time(), len(levels), levels))

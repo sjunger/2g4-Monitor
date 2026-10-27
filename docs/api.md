@@ -28,7 +28,7 @@ curl -H "Authorization: Bearer $TOKEN" http://raspberrypi.local:8240/api/status
 | `GET /api/config` | Konfiguration; Hashes ersetzt durch `password_set` / `api_token_set` |
 | `PUT /api/config` | Änderungen `{"abschnitt": {"schlüssel": wert}}`; Antwort `{"ok", "notes", "config"}` oder `400 {"error"}` |
 | `GET /api/channelplans` | Kanalraster mit Kanälen (`label`, `f_low_mhz`, `f_high_mhz`, `f_center_mhz`, `highlight`, `note`, `style` – `"extended"` = nicht EU –, `lane`) |
-| `GET /api/bands` | Bandvorgaben (`id`, `name`, `f_min_mhz`, `f_max_mhz`, `bin_width_hz`, `plans`, `note`) |
+| `GET /api/bands` | Bandvorgaben (`id`, `name`, `f_min_mhz`, `f_max_mhz`, `bin_width_hz`, `plans`, `note`, `non_eu` – Zonen außerhalb der EU‑Zuteilung) |
 | `POST /api/simulator` | `{"interferer": "microwave"}` – Störer im Simulator umschalten |
 | `POST /api/restart` | Programm geordnet neu starten |
 | `POST /api/shutdown` | Programm beenden (nicht im systemd‑Dienst: dann `409`) |
@@ -44,7 +44,8 @@ curl -H "Authorization: Bearer $TOKEN" http://raspberrypi.local:8240/api/status
 
 Filter für `/api/events`, `/api/events.csv` und `/api/stats/hourly` (alle optional):
 `from`, `to` (Unix‑Zeit), `f_min`, `f_max` (MHz, Überlappung), `min_duration` (s),
-`min_peak` (dB). Zusätzlich für `/api/events`: `sort` (`start`, `duration_s`,
+`min_peak` (dB), `non_eu=1` (nur Ereignisse überwiegend außerhalb der EU‑Zuteilung).
+Zusätzlich für `/api/events`: `sort` (`start`, `duration_s`,
 `f_center_mhz`, `bandwidth_mhz`, `peak_db`, `mean_excess_db`, `duty_cycle`),
 `dir` (`asc`/`desc`), `limit` (1–5000, Standard 200), `offset`.
 
@@ -52,7 +53,8 @@ Felder eines Ereignisses: `id`, `detector`, `active`, `start`, `end`, `last_seen
 `duration_s`, `f_low_mhz`, `f_high_mhz`, `f_center_mhz`, `bandwidth_mhz`, `peak_db`,
 `peak_excess_db`, `peak_ts`, `mean_excess_db`, `duty_cycle` (0–1), `gain`,
 `threshold_db`, `guesses` (Vermutungen: `signal_type`, `confidence`, `detail`,
-`classifier`), `merged_into`.
+`classifier`; werden schon während des Ereignisses aktualisiert), `merged_into`,
+`non_eu` (Bezeichnung der nicht‑EU‑Zone oder `null`).
 
 ## Verlauf und Statistik
 

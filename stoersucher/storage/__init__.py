@@ -23,6 +23,7 @@ from typing import Callable
 import numpy as np
 
 from ..config import Config
+from ..bands import non_eu_label
 from ..detectors import Event, set_next_event_id
 from ..model import Sweep
 from ..timeutil import fmt_local, fmt_utc_iso, to_local
@@ -200,7 +201,7 @@ class StorageService:
         w.writerow(["Nr", "Beginn (lokal)", "Ende (lokal)", "Beginn (UTC)", "Dauer (s)", "Frequenz unten (MHz)",
                     "Frequenz oben (MHz)", "Mitte (MHz)", "Bandbreite (MHz)", "Spitzenpegel (dB rel.)",
                     "Überschreitung (dB)", "Mittel über Grundlinie (dB)", "Tastverhältnis (%)", "LNA (dB)",
-                    "VGA (dB)", "Vorverstärker", "Detektor", "Vermutung"])
+                    "VGA (dB)", "Vorverstärker", "Detektor", "Vermutung", "Außerhalb EU-Zuteilung"])
 
         def num(v: float, d: int) -> str:
             return f"{v:.{d}f}".replace(".", ",")
@@ -210,7 +211,8 @@ class StorageService:
                         num(e.bandwidth_hz / 1e6, 3), num(e.peak_db, 1), num(e.peak_excess_db, 1),
                         num(e.mean_excess_db, 1), num(e.duty_cycle * 100, 0), e.gain[0], e.gain[1],
                         "an" if e.gain[2] else "aus", e.detector,
-                        ", ".join(f"{g.signal_type} ({g.confidence:.0%}, Vermutung)" for g in e.guesses)])
+                        ", ".join(f"{g.signal_type} ({g.confidence:.0%}, Vermutung)" for g in e.guesses),
+                        non_eu_label(e.f_low_hz / 1e6, e.f_high_hz / 1e6) or ""])
         return out.getvalue()
 
     async def hourly(self, days: float, filters: dict) -> dict:

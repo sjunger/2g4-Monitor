@@ -5,8 +5,9 @@ from stoersucher.channels import Channel, ChannelPlan, get_plan, get_plans, regi
 
 def test_wlan():
     plan = get_plan("wifi")
-    assert len(plan.channels) == 13
-    ch1, ch13 = plan.channels[0], plan.channels[12]
+    assert len(plan.channels) == 14
+    ch1, ch13, ch14 = plan.channels[0], plan.channels[12], plan.channels[13]
+    assert (ch14.f_low_mhz, ch14.f_high_mhz, ch14.style) == (2473, 2495, "extended") and "Japan" in ch14.note
     assert ch1.f_center_mhz == 2412 and ch1.f_high_mhz - ch1.f_low_mhz == 20
     assert ch13.f_center_mhz == 2472
 

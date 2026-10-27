@@ -38,6 +38,7 @@ from typing import Literal
 
 import numpy as np
 
+from ..bands import non_eu_label
 from ..model import FrequencyAxis, Sweep
 
 _event_ids = itertools.count(1)
@@ -117,6 +118,7 @@ class Event:
             "threshold_db": self.threshold_db,
             "guesses": [g.to_dict() for g in self.guesses],
             "merged_into": self.merged_into,
+            "non_eu": non_eu_label(self.f_low_hz / 1e6, self.f_high_hz / 1e6),
         }
         if snapshot and self.snapshot_levels is not None and self.snapshot_axis is not None:
             d["snapshot"] = {

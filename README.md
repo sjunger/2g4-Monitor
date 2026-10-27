@@ -4,7 +4,7 @@ Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑IS
 5‑GHz‑Band** (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als
 Empfänger. Die Bänder sind umschaltbar.
 
-> **Version 1.2.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.3.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
@@ -24,6 +24,15 @@ kalibrierten dBm.
   EU‑Bereiche, Funkvideo 5,8 GHz (Bänder A/B/E/F/R); **nicht in der EU zugeteilte
   Bereiche sind gekennzeichnet**
 - Marker, Cursor mit Kanalzuordnung, Zoom (Maus, Mausrad, zwei Finger), Standbild
+
+**Nicht zugelassene Geräte aufspüren**
+- Bereiche außerhalb der EU‑Zuteilung werden gekennzeichnet: 2483,5–2500 MHz (oberhalb
+  des ISM‑Bands, z. B. WLAN‑Kanal 14 „nur Japan“) und 5875–5925 MHz (erweitert, z. B.
+  US‑UNII‑4)
+- Ereignisse dort werden automatisch als **„nicht EU“** markiert, mit sofortigem Hinweis,
+  eigenem Filter und Spalte im CSV‑Export
+- analoges **Funkvideo** (Funkkameras, Babyphones, AV‑Sender) auf 2,4 und 5,8 GHz wird
+  als Vermutung erkannt – schon während das Ereignis läuft
 
 **Dauerüberwachung (Stufe 2)**
 - Grundlinie je Frequenz mit Lernphase, wird gespeichert und nach Neustart weiterverwendet
@@ -235,6 +244,25 @@ die Zahl laufender Ereignisse steht am Reiter. Ein Klick zeigt die Details mit S
 Spitzenzeitpunkt. „Im Live‑Spektrum zeigen“ zoomt auf den Bereich und setzt einen
 Marker. Das Tastverhältnis (Anteil der Sweeps mit Überschreitung) hilft bei der
 Einordnung: Dauerträger ≈ 100 %, Mikrowelle ≈ 50–90 %, WLAN‑Verkehr meist < 40 %.
+
+**Kennzeichnungen in der Ereignisliste:**
+
+- **nicht EU** (orange): Das Ereignis liegt überwiegend außerhalb der EU‑Zuteilung
+  (Mitte in der Zone oder mindestens die Hälfte der Bandbreite). Ausläufer, z. B. von
+  WLAN‑Kanal 13 oder einer Mikrowelle über 2483,5 MHz hinaus, zählen nicht. Filter
+  „nur nicht EU“ zeigt nur diese Ereignisse, auch rückwirkend für bereits gespeicherte.
+- **Funkvideo?** (violett): Vermutung des Klassifizierers „funkvideo“. Das Ereignis liegt
+  höchstens 4 MHz neben einem Funkvideo‑Kanal (2,4 GHz: 2414/2432/2450/2468 MHz;
+  5,8 GHz: Bänder A/B/E/F/R), ist 3–26 MHz breit und sendet dauerhaft (Tastverhältnis
+  ≥ 70 %). WLAN auf denselben Frequenzen sendet in Bursts und wird so nicht verwechselt.
+  Die Details nennen Kanal, Tastgrad und Sicherheit der Vermutung.
+
+**Grenzen:** Die Pegel sind relativ. Die Software zeigt, *wo* gesendet wird, nicht ob ein
+Gerät zu *stark* sendet. Ein Sender, der schon während der Lernphase dauerhaft lief (z. B.
+eine ständig eingeschaltete Funkkamera), wird Teil der Grundlinie und erzeugt kein
+Ereignis. Solche Dauersender erkennt man im Live‑Spektrum (auch an der grünen Grundlinie)
+und mit dem Raster „Funkvideo“. Wer einen Störer vermutet, kann ihn bei der
+Bundesnetzagentur (Funkstörungsannahme) melden.
 
 **Verlauf:**
 

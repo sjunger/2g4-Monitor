@@ -1,7 +1,7 @@
 # Konfiguration Störsucher 2,4/5 GHz
 # Wird auch von der Oberfläche geschrieben.
 
-config_version = 2
+config_version = 3
 
 [source]
 type = "hackrf"
@@ -52,7 +52,7 @@ merge_gap_bins = 2
 detect_interval_s = 0.5
 smoothing_s = 2.0
 detectors = ["schwelle"]
-classifiers = []
+classifiers = ["funkvideo"]
 exclusions = []
 
 [web]

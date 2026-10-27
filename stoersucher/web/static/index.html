@@ -149,6 +149,12 @@ legend { font-weight: 600; padding: 0 6px; }
 .kv dt { color: var(--muted); } .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
 
 /* ---------- Ereignisse ---------- */
+.tag-noneu { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 17px;
+  color: #b45309; background: color-mix(in srgb, #f59e0b 18%, transparent); border: 1px solid color-mix(in srgb, #f59e0b 55%, transparent); }
+:root[data-theme="dark"] .tag-noneu { color: #fbbf24; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tag-noneu { color: #fbbf24; } }
+.tag-guess { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 17px;
+  color: var(--marker); background: color-mix(in srgb, var(--marker) 14%, transparent); border: 1px solid color-mix(in srgb, var(--marker) 50%, transparent); }
 .badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--err); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
 .badge:empty { display: none; }
 .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 6px; max-height: 46vh; overflow-y: auto; }
@@ -368,6 +374,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
         <input class="num" id="evf-mindur" type="number" step="any" min="0" placeholder="s" aria-label="Mindestdauer (s)">
         <span class="lbl">Spitze ≥</span>
         <input class="num" id="evf-minpeak" type="number" step="any" placeholder="dB" aria-label="Mindestpegel (dB)">
+        <label class="toggle" style="color:#f59e0b" title="nur Ereignisse überwiegend außerhalb der EU-Zuteilung"><input type="checkbox" id="evf-noneu"><i class="sw"></i>nur nicht EU</label>
       </div>
       <div class="group">
         <button class="btn primary" id="evf-apply">Filtern</button>
@@ -637,9 +644,9 @@ const COOKIE_MAX_AGE = 7 * 24 * 3600; // 7 Tage
 const DEFAULT_UI = {
   tab: 'live', theme: 'auto',
   show: { cur: true, avg: true, max: true, base: true },
-  grids: { wifi: true, bluetooth: false, zigbee: false, qo100: false, wifi5: true, reg5: true, video58: false },
+  grids: { wifi: true, bluetooth: false, zigbee: false, qo100: false, reg24: true, video24: false, wifi5: true, reg5: true, video58: false },
   zoom: null, yMin: -100, yMax: -20, wfAuto: true, wfMin: -90, wfMax: -40,
-  evf: { band: 'all', period: '86400', fmin: '', fmax: '', mindur: '', minpeak: '' },
+  evf: { band: 'all', period: '86400', fmin: '', fmax: '', mindur: '', minpeak: '', noneu: false },
   hist: { range: 'day', kind: 'max', events: true, band: '' }, hourly: { days: 30, weekday: false },
 };
 let ui = JSON.parse(JSON.stringify(DEFAULT_UI));
@@ -1154,7 +1161,9 @@ function drawSpectrum() {
     ctx.fillStyle = C.event; ctx.globalAlpha = 0.16; ctx.fillRect(x0, pt, x1 - x0, ph);
     ctx.globalAlpha = 1; ctx.fillRect(x0, pt, x1 - x0, 3);
     ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.fillText(`Ereignis ${ev.id}`, x0 + 3, pt + 5);
+    if (ev.non_eu) ctx.fillStyle = '#f59e0b';
+    const vermutung = (ev.guesses || []).map(g => g.signal_type.replace(/ [\d,]+ GHz$/, '') + '?').join(', ');
+    ctx.fillText(`Ereignis ${ev.id}${ev.non_eu ? ' · nicht EU' : ''}${vermutung ? ' · ' + vermutung : ''}`, x0 + 3, pt + 5);
   }
   ctx.restore();
 
@@ -1711,18 +1720,19 @@ function evFilterParams() {
   if (f.fmin !== '') q.set('f_min', f.fmin); else if (br) q.set('f_min', br.f_min_mhz);
   if (f.fmax !== '') q.set('f_max', f.fmax); else if (br) q.set('f_max', br.f_max_mhz);
   if (f.mindur !== '') q.set('min_duration', f.mindur);
+  if (f.noneu) q.set('non_eu', '1');
   if (f.minpeak !== '') q.set('min_peak', Number(f.minpeak) - calOff()); // Anzeige -> relativ
   return q;
 }
 function readEvFilter() {
   ui.evf = { band: $('#evf-band').value, period: $('#evf-period').value, fmin: $('#evf-fmin').value, fmax: $('#evf-fmax').value,
-             mindur: $('#evf-mindur').value, minpeak: $('#evf-minpeak').value };
+             mindur: $('#evf-mindur').value, minpeak: $('#evf-minpeak').value, noneu: $('#evf-noneu').checked };
   saveUi();
 }
 function applyEvFilterUi() {
   const f = ui.evf;
   $('#evf-band').value = f.band || 'all'; $('#evf-period').value = f.period; $('#evf-fmin').value = f.fmin; $('#evf-fmax').value = f.fmax;
-  $('#evf-mindur').value = f.mindur; $('#evf-minpeak').value = f.minpeak;
+  $('#evf-mindur').value = f.mindur; $('#evf-minpeak').value = f.minpeak; $('#evf-noneu').checked = !!f.noneu;
   $('#evf-custom').style.display = f.period === 'custom' ? '' : 'none';
 }
 async function loadEventList(reset = true) {
@@ -1770,7 +1780,7 @@ function renderEvents() {
   $('#ev-more').style.display = evTotal > list.length ? '' : 'none';
   $('#ev-table tbody').innerHTML = list.map(ev => `<tr data-id="${ev.id}" class="${ev.active ? 'live' : ''} ${ev.id === selectedEvent ? 'sel' : ''}">
     <td>${fmtDateTime.format(new Date(ev.start * 1000))}</td><td>${fmtDur(ev.duration_s)}</td>
-    <td>${nf(ev.f_center_mhz, 3)}</td><td>${nf(ev.bandwidth_mhz, 2)} MHz</td>
+    <td>${nf(ev.f_center_mhz, 3)}${ev.non_eu ? '<span class="tag-noneu" title="' + ev.non_eu + '">nicht EU</span>' : ''}${(ev.guesses || []).map(g => `<span class="tag-guess" title="${g.detail} – Vermutung, ${Math.round(g.confidence * 100)} %">${g.signal_type.replace(/ [\d,]+ GHz$/, '')}?</span>`).join('')}</td><td>${nf(ev.bandwidth_mhz, 2)} MHz</td>
     <td>${nf(ev.peak_db + off)} dB</td><td class="hide-sm">+${nf(ev.mean_excess_db)} dB</td>
     <td class="hide-sm">${nf(ev.duty_cycle * 100, 0)} %</td></tr>`).join('');
   $('#ev-empty').style.display = list.length ? 'none' : 'block';
@@ -1801,8 +1811,9 @@ async function showEvent(id) {
     ['Tastverhältnis', `${nf(ev.duty_cycle * 100, 0)} %`],
     ['Spitzenzeitpunkt', ev.peak_ts ? fmtTime.format(new Date(ev.peak_ts * 1000)) : '–'],
     ['Verstärkung', `LNA ${ev.gain.lna_gain_db} · VGA ${ev.gain.vga_gain_db} · Amp ${ev.gain.amp_enable ? 'an' : 'aus'}`],
+    ['Zuteilung', ev.non_eu ? `<span class="tag-noneu" style="margin:0">nicht EU</span> ${ev.non_eu}` : 'innerhalb der EU-Zuteilung'],
     ['Kanäle', channelsAt(ev.f_center_mhz).join(', ') || '–'],
-    ['Vermutung', ev.guesses.length ? ev.guesses.map(g => `${g.signal_type} (${Math.round(g.confidence * 100)} %, Vermutung)`).join(', ') : '–'],
+    ['Vermutung', ev.guesses.length ? ev.guesses.map(g => `<span class="tag-guess" style="margin:0">${g.signal_type}</span> ${g.detail} (${Math.round(g.confidence * 100)} %, Vermutung)`).join('<br>') : '–'],
   ];
   $('#ev-kv').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   $('#ev-detail').classList.add('show');
@@ -1962,7 +1973,7 @@ function drawHistory() {
       const x0 = X(ev.f_low_mhz), x1 = Math.max(X(ev.f_high_mhz), x0 + 4);
       const y0 = Math.max(pt, Y(ev.end || ev.last_seen || ev.start)), y1 = Math.min(pb, Math.max(Y(ev.start), y0 + 4));
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.75)'; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-      ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+      ctx.lineWidth = 1.5; ctx.strokeStyle = ev.non_eu ? '#f59e0b' : '#ffffff'; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
       if (x1 - x0 > 24) {
         const lab = '#' + ev.id;
         ctx.font = 'bold 10px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';

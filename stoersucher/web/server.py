@@ -9,6 +9,7 @@ REST-API:
     POST /api/simulator      Störer im Simulator umschalten {"interferer": "microwave"}
     GET  /api/events         Ereignisse aus der Datenbank: {total, events}; Filter (alle optional):
                              from, to (Unix-Zeit), f_min, f_max (MHz), min_duration (s), min_peak (dB),
+                             non_eu=1 (nur außerhalb der EU-Zuteilung),
                              sort (start|duration_s|f_center_mhz|bandwidth_mhz|peak_db|…), dir (asc|desc),
                              limit, offset
     GET  /api/events.csv     dieselben Filter als CSV (Semikolon, Dezimalkomma)
@@ -165,7 +166,9 @@ _FILTER_PARAMS = {"from": "t_from", "to": "t_to", "f_min": "f_min_mhz", "f_max":
 
 
 def _filters(request: web.Request) -> dict:
-    out = {}
+    out: dict = {}
+    if request.query.get("non_eu", "") in ("1", "true", "ja"):
+        out["non_eu"] = True
     for param, key in _FILTER_PARAMS.items():
         v = request.query.get(param, "").strip().replace(",", ".")
         if v:

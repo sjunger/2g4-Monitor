@@ -6,6 +6,31 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.3.0] – 2026-10-27
+
+Schwerpunkt: nicht zugelassene Geräte aufspüren.
+
+### Hinzugefügt
+- 2,4 GHz: Raster „Bereiche 2,4 GHz“ (ISM 2400–2483,5 MHz, EU) mit Kennzeichnung
+  **„außerhalb ISM – nicht EU“** (2483,5–2500 MHz, im Spektrum orange schraffiert);
+  WLAN-Kanal 14 („nur Japan, nicht EU“); Raster „Funkvideo 2,4 GHz“
+  (2414/2432/2450/2468 MHz).
+- Ereignisse überwiegend außerhalb der EU-Zuteilung werden als **„nicht EU“** markiert:
+  in Liste, Details, Spektrum, Verlauf (oranger Rahmen) und CSV; sofortiger Hinweis beim
+  Beginn; Filter „nur nicht EU“ (`non_eu=1`), wirkt auch auf ältere Ereignisse.
+- Klassifizierer **„funkvideo“** (erster Klassifizierer über die Plugin-Schnittstelle):
+  erkennt analoges Funkvideo auf 2,4 und 5,8 GHz an Kanal, Bandbreite und dauerhaftem
+  Senden (Tastverhältnis ≥ 70 %), als Vermutung mit Kanal und Sicherheit; Hinweis beim
+  Erkennen, Kennzeichnung „Funkvideo?“ in der Liste.
+- Tests für Zuteilungsregel (Python und SQL deckungsgleich), Filter, CSV, Hinweise,
+  Funkvideo-Regeln und ein 5-GHz-Szenario mit Funkkamera (insgesamt 201 Tests).
+
+### Geändert
+- Klassifizierer laufen nicht mehr nur am Ende, sondern schon beim Beginn und während
+  eines Ereignisses.
+- Konfigurationsversion 3: `funkvideo` ist standardmäßig eingeschaltet (bestehende
+  Dateien werden migriert).
+
 ## [1.2.0] – 2026-10-27
 
 ### Hinzugefügt
@@ -277,6 +302,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.3.0]: ./
 [1.2.0]: ./
 [1.1.1]: ./
 [1.1.0]: ./
