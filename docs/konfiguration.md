@@ -33,6 +33,7 @@ Eine Vorlage mit allen Werten: [`stoersucher.example.toml`](../stoersucher.examp
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
+| `band` | `"2g4"` | `"2g4"` (2400–2500 MHz, 250 kHz) oder `"5g"` (5150–5925 MHz, 1 MHz) setzt Bereich und Auflösung; `"eigen"` = frei eingestellt. Wer Bereich/Auflösung von Hand ändert, erhält automatisch `"eigen"` |
 | `freq_min_mhz` / `freq_max_mhz` | `2400` / `2500` | Frequenzbereich (ganze MHz) |
 | `bin_width_hz` | `250000` | gewünschte Auflösung; hackrf_sweep rundet (250 kHz → 238,095 kHz) |
 | `lna_gain_db` | `16` | LNA‑Verstärkung 0–40 dB in 8‑dB‑Schritten |
@@ -49,9 +50,9 @@ Eine Änderung der Verstärkung startet bei aktiver Überwachung eine neue Lernp
 |---|---|---|
 | `sweeps_per_second` | `20.0` | Sweep‑Rate |
 | `noise_floor_db` | `-75.0` | Rauschteppich |
-| `wifi_channels` | `[1, 6, 11]` | aktive WLAN‑Kanäle |
+| `wifi_channels` | `[1, 6, 11, 36, 100]` | aktive WLAN‑Kanäle (1–14: 2,4 GHz, ab 36: 5 GHz) |
 | `bluetooth` | `true` | Bluetooth‑Sprünge und BLE‑Advertising |
-| `interferer` | `""` | Störer: `""`, `"microwave"`, `"carrier"`, `"wideband"` |
+| `interferer` | `""` | Störer: `""`, `"microwave"`, `"carrier"`, `"wideband"`, `"video58"` (Funkkamera 5,8 GHz) |
 | `carrier_freq_mhz` | `2437.5` | Frequenz des Dauerträgers |
 | `interferer_on_s` / `interferer_off_s` | `0` / `0` | Störer zeitweise an/aus (beide 0 = dauerhaft) |
 | `seed` | `0` | Zufallsstartwert (0 = jedes Mal anders) |
@@ -110,7 +111,7 @@ exclusions = [{ f_low_mhz = 2427.0, f_high_mhz = 2447.0, label = "Eigenes WLAN" 
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
-| `data_dir` | `"data"` | Datenbank `stoersucher.db`, Grundlinie `baseline.npz`, Schlüssel `secret.key` |
+| `data_dir` | `"data"` | Datenbank `stoersucher.db`, Grundlinien `baseline_<von>-<bis>_<binbreite>.npz` (je Band), Schlüssel `secret.key` |
 | `retention_days` | `30` | Aufbewahrung von Ereignissen und Historie |
 | `max_events` | `100000` | Obergrenze gespeicherter Ereignisse (älteste werden gelöscht) |
 | `history_flush_s` | `300` | Historie gebündelt alle N Sekunden schreiben |

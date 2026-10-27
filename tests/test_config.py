@@ -46,7 +46,7 @@ def test_speichern_und_wieder_laden(tmp_path):
     assert again["sweep"]["lna_gain_db"] == 32
     assert again["sweep"]["amp_enable"] is True
     assert again["source"]["hackrf_sweep_path"] == 'C:\\hackrf\\"x".exe'
-    assert again["simulator"]["wifi_channels"] == [1, 6, 11]
+    assert again["simulator"]["wifi_channels"] == [1, 6, 11, 36, 100]
 
 
 @pytest.mark.parametrize("changes", [

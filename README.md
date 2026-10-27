@@ -1,9 +1,10 @@
-# Störsucher 2,4 GHz
+# Störsucher 2,4/5 GHz
 
-Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑ISM‑Band**
-(Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als Empfänger.
+Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑ISM‑Band und im
+5‑GHz‑Band** (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als
+Empfänger. Die Bänder sind umschaltbar.
 
-> **Version 1.1.1** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.2.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
@@ -17,8 +18,11 @@ kalibrierten dBm.
 **Live‑Ansicht (Stufe 1)**
 - Spektrum mit aktueller Kurve, gleitendem Mittelwert und Max‑Hold, Wasserfall der
   letzten Minuten
-- einblendbare Kanalraster: WLAN 1–13, Bluetooth (BLE‑Advertising hervorgehoben),
-  Zigbee 11–26, QO‑100‑Uplink
+- Bandumschalter **2,4 GHz / 5 GHz** (eigene Bereiche ebenfalls möglich)
+- einblendbare Kanalraster – 2,4 GHz: WLAN 1–13, Bluetooth (BLE‑Advertising
+  hervorgehoben), Zigbee 11–26, QO‑100‑Uplink; 5 GHz: WLAN 36–177 mit DFS/SRD‑Hinweisen,
+  EU‑Bereiche, Funkvideo 5,8 GHz (Bänder A/B/E/F/R); **nicht in der EU zugeteilte
+  Bereiche sind gekennzeichnet**
 - Marker, Cursor mit Kanalzuordnung, Zoom (Maus, Mausrad, zwei Finger), Standbild
 
 **Dauerüberwachung (Stufe 2)**
@@ -178,10 +182,20 @@ Verstärkung, Überwachung und Lernphase.
 
 **Live:**
 
+- *Band:* „2,4 GHz“ (2400–2500 MHz, ~80 Sweeps/s) oder „5 GHz“ (5150–5925 MHz,
+  1 MHz Auflösung, ~10 Sweeps/s). Jedes Band hat seine eigene Grundlinie; beim
+  Zurückschalten muss nichts neu gelernt werden. Für 5 GHz ist eine dafür taugliche
+  Antenne nötig (Dualband 2,4/5 GHz).
 - *Kurven:* Aktuell (grau), Mittel (gleitender Mittelwert), Max-Hold (orange, mit
   „↺ Max“ zurücksetzen).
-- *Raster:* WLAN‑Kanäle 1–13, Bluetooth (BLE‑Advertising 37/38/39 hervorgehoben),
-  Zigbee 11–26, QO‑100‑Uplink. Die Cursoranzeige nennt die Kanäle an der Mausposition.
+- *Raster:* Es werden nur die Raster des aktuellen Bands angeboten. 2,4 GHz:
+  WLAN 1–13, Bluetooth (BLE‑Advertising 37/38/39 hervorgehoben), Zigbee 11–26, QO‑100.
+  5 GHz: WLAN 36–177, „Bereiche“ (EU‑WLAN 5150–5350 und 5470–5725 MHz, SRD 5725–5875 MHz)
+  und Funkvideo 5,8 GHz (je Band eine Zeile). **Nicht in der EU zugeteilt** sind
+  5875–5925 MHz: Dieser erweiterte Bereich ist im Spektrum orange schraffiert und mit
+  „nicht EU“ beschriftet; Kanäle dort (z. B. WLAN 144, 169–177) sind blass mit
+  gestricheltem Rahmen. Die Cursoranzeige nennt die Kanäle samt Hinweis (DFS, SRD,
+  nicht EU) an der Mausposition.
 - *Marker:* Klick bzw. Tippen setzt einen Marker. Seine Werte stehen unter dem Spektrum
   und werden laufend aktualisiert. Erneutes Tippen entfernt ihn.
 - *Zoom:* Am Desktop mit Ziehen, Mausrad oder Doppelklick (Gesamtansicht), am Smartphone
@@ -213,7 +227,7 @@ Ereignisse sind rot hinterlegt, Ausschlussbereiche grau schraffiert.
    (*Einstellungen → Überwachung*, „+ WLAN‑Kanal …“, oder in der Ereignisansicht
    „Als Ausschlussbereich übernehmen“).
 
-**Ereignisse:** Alle gespeicherten Ereignisse, filterbar nach Zeitraum, Frequenz,
+**Ereignisse:** Alle gespeicherten Ereignisse, filterbar nach Band, Zeitraum, Frequenz,
 Mindestdauer und Mindestpegel und sortierbar per Klick auf die Spaltenköpfe (je 200,
 „Weitere laden“). **CSV‑Export** übernimmt die aktuellen Filter (Semikolon, Dezimalkomma,
 UTF‑8; direkt in Excel/LibreOffice zu öffnen). Laufende Ereignisse sind mit ● markiert,
@@ -224,6 +238,7 @@ Einordnung: Dauerträger ≈ 100 %, Mikrowelle ≈ 50–90 %, WLAN‑Verkehr mei
 
 **Verlauf:**
 
+- *Band* 2,4 oder 5 GHz wählbar (Standard: das gerade gemessene).
 - *Heatmap* aus Frequenz (waagerecht) und Zeit (senkrecht, neueste oben) für eine Stunde
   (Zeile = 1 min), einen Tag (2 min) oder eine Woche (15 min). Mit ◀ ▶ blättern,
   „Jetzt“ springt zurück. Wählbar sind das Maximum je Zeile (zeigt auch kurze Störungen)
@@ -448,15 +463,16 @@ Datenbank und Grundlinie `/var/lib/stoersucher`, Protokolle `/var/log/stoersuche
 
 ## Leistung und Ressourcen
 
-Gemessen auf einem Mac (Apple Silicon) mit HackRF One, 2400–2500 MHz, 420 Bins:
+Gemessen auf einem Mac (Apple Silicon) mit HackRF One:
 
 | Größe | Wert |
 |---|---|
-| Sweep‑Rate | ca. 80 Sweeps/s |
+| Sweep‑Rate 2,4 GHz (2400–2500 MHz, 420 Bins) | ca. 80 Sweeps/s |
+| Sweep‑Rate 5 GHz (5150–5925 MHz, 775 Bins) | ca. 10 Sweeps/s (Umstimmen des HackRF begrenzt) |
 | CPU (Programm) | ca. 6 % eines Kerns (Raspberry Pi 4 geschätzt 25–35 %) |
 | CPU (`hackrf_sweep`) | ca. 2 % |
 | Arbeitsspeicher | ca. 50 MB, stabil im Dauerlauf |
-| Datenbank | ca. 1,3 MB je Tag Historie zuzüglich ~1 kB je Ereignis |
+| Datenbank | ca. 1,3 MB (2,4 GHz) bzw. 2,3 MB (5 GHz) je Tag Historie zuzüglich ~1–2 kB je Ereignis |
 
 ## Tests
 

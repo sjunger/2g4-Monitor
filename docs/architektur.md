@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: Version 1.0.0.
+Stand: Version 1.2.0.
 
 ## Überblick
 
@@ -32,6 +32,7 @@ Stand: Version 1.0.0.
 | `config.py` | TOML laden, Standardwerte ergänzen, validieren, speichern |
 | `logging_setup.py` | strukturierte Logs mit Rotation |
 | `model.py` | `FrequencyAxis`, `Sweep`, `SweepSettings`, `SourceStatus` |
+| `bands.py` | Bandvorgaben 2,4/5 GHz (Bereich, Auflösung, passende Raster) |
 | `channels.py` | Kanalraster |
 | `sources/base.py` | Quellen‑Schnittstelle, Neuverbindung, Registry |
 | `sources/hackrf_sweep.py` | Parser, `SweepAssembler`, Subprozess‑Quelle |
@@ -232,9 +233,30 @@ Danach in `detectors/__init__.py` importieren und in der Konfiguration
 Ausschlussbereiche (`[monitor] exclusions`) werden als Maske an die Detektoren übergeben.
 Dort wird nichts gemeldet, die Grundlinie lernt aber weiter.
 
+## Bänder
+
+`bands.py` beschreibt je Band Bereich, Auflösung und passende Kanalraster. `sweep.band`
+in der Konfiguration wählt ein Band; `Config.update` setzt dann Bereich und Bin‑Breite.
+Ein Bandwechsel ist für die Engine eine gewöhnliche Änderung der Empfangsparameter:
+Die Quelle startet neu, das neue Frequenzraster setzt Anzeige und Wasserfall zurück.
+Die Überwachung sichert vor dem Wechsel die Grundlinie des alten Bands und lädt die des
+neuen. Jede Grundlinie liegt in einer eigenen Datei
+`baseline_<von>-<bis>_<binbreite>.npz`. Die Historie speichert das Raster je Minute; der
+Verlauf filtert nach Band (`/api/history?band=…`).
+
+Neues Band: Eintrag in `BANDS` ergänzen, z. B. 868 MHz:
+
+```python
+BANDS["868"] = Band("868", "868 MHz", 863, 870, 25_000, ["srd868"], "SRD 863–870 MHz")
+```
+
 ## Erweiterungspunkt 3: Kanalraster
 
-Raster sind Daten (`ChannelPlan` mit einer Liste von `Channel`). Ein neues Raster:
+Raster sind Daten (`ChannelPlan` mit einer Liste von `Channel`). Ein Kanal kann einen
+Hinweis (`note`, erscheint in der Cursoranzeige), eine Darstellung (`style="extended"`:
+nicht EU, blass/gestrichelt; zusammen mit `highlight=True` im Spektrum schraffiert) und
+eine feste Spur (`lane`) haben. Die Oberfläche bietet nur Raster an, die den gemessenen
+Bereich überlappen. Ein neues Raster:
 
 ```python
 from stoersucher.channels import Channel, ChannelPlan, register_plan

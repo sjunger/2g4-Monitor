@@ -30,6 +30,7 @@ import numpy as np
 
 from . import __version__, lifecycle
 from .config import Config
+from .bands import BANDS
 from .detectors import Event
 from .model import FrequencyAxis, SourceStatus, Sweep, SweepSettings
 from .monitor import Monitor
@@ -332,6 +333,8 @@ class Engine:
             "source_type": self.cfg["source"]["type"],
             "interferer": self.cfg["simulator"]["interferer"],
             "monitor": self.cfg["monitor"],
+            "band": self.cfg["sweep"]["band"],
+            "bands": [b.to_dict() for b in BANDS.values()],
             "active_events": [e.to_dict() for e in self.monitor.active.values()],
             **{k: v for k, v in self.axis_message().items() if k != "type"},
             "status": self.status(),
@@ -395,7 +398,8 @@ class Engine:
 
     def config_message(self) -> dict:
         return {"type": "config", "display": self.cfg["display"], "source_type": self.cfg["source"]["type"],
-                "interferer": self.cfg["simulator"]["interferer"], "monitor": self.cfg["monitor"]}
+                "interferer": self.cfg["simulator"]["interferer"], "monitor": self.cfg["monitor"],
+                "band": self.cfg["sweep"]["band"]}
 
     def _sim_needs_restart(self, old_sim: dict) -> bool:
         """Simulator-Parameter außer dem Störer erfordern einen Neustart."""

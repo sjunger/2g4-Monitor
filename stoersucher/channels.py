@@ -22,6 +22,12 @@ class Channel:
     f_high_mhz: float
     #: hervorgehobene Kanäle (z. B. BLE-Advertising) werden kräftiger gezeichnet
     highlight: bool = False
+    #: Hinweis für die Anzeige (z. B. „DFS“, „SRD, max. 25 mW“)
+    note: str = ""
+    #: Darstellung: "" normal, "extended" = erweiterter Bereich (nicht EU), schraffiert/blass
+    style: str = ""
+    #: feste Spur im Rasterstreifen (sonst automatische Verteilung)
+    lane: int | None = None
 
     @property
     def f_center_mhz(self) -> float:
@@ -70,6 +76,62 @@ def _zigbee() -> ChannelPlan:
                        "Kanäle 11–26, Mitte 2405 + 5·(k−11) MHz, 2 MHz breit")
 
 
+def _wifi5() -> ChannelPlan:
+    """WLAN 5 GHz, 20-MHz-Kanäle. Mitte = 5000 + 5·n MHz."""
+    chans = []
+    for n in (36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144,
+              149, 153, 157, 161, 165, 169, 173, 177):
+        c = 5000 + 5 * n
+        if n <= 48:
+            note, style = "EU, nur innen", ""
+        elif n <= 64:
+            note, style = "EU, DFS, nur innen", ""
+        elif n <= 140:
+            note, style = "EU, DFS" + (", Wetterradar 5600–5650 MHz" if 120 <= n <= 128 else ""), ""
+        elif n == 144:
+            note, style = "nicht EU", "extended"
+        elif n <= 165:
+            note, style = "EU nur SRD (max. 25 mW)", ""
+        else:
+            note, style = "nicht EU, UNII-4", "extended"
+        chans.append(Channel(f"WLAN {n}", c - 10, c + 10, note=note, style=style))
+    return ChannelPlan("wifi5", "WLAN 5 GHz", "#3b82f6", chans,
+                       "20-MHz-Kanäle 36–177; nicht in der EU zugelassene Kanäle sind blass/schraffiert")
+
+
+def _reg5() -> ChannelPlan:
+    """Regulierung im 5-GHz-Band (EU) und erweiterter Bereich."""
+    chans = [
+        Channel("EU WLAN 5150–5350", 5150, 5350, note="EU: 5150–5250 innen, 5250–5350 DFS"),
+        Channel("EU WLAN 5470–5725", 5470, 5725, note="EU: DFS, bis 1 W"),
+        Channel("SRD 5725–5875", 5725, 5875, note="EU: SRD/Funkvideo, max. 25 mW"),
+        Channel("erweitert – nicht EU", 5875, 5925, highlight=True, style="extended",
+                note="außerhalb der EU-Zuteilung für WLAN, z. B. US UNII-4"),
+    ]
+    return ChannelPlan("reg5", "Bereiche 5 GHz", "#64748b", chans,
+                       "EU-Zuteilung im 5-GHz-Band, erweiterter Bereich (nicht EU) gekennzeichnet")
+
+
+def _video58() -> ChannelPlan:
+    """Analoge Funkvideo-/FPV-Kanäle 5,8 GHz – häufige Dauerstörer (Funkkameras)."""
+    bands = {
+        "A": (5865, 5845, 5825, 5805, 5785, 5765, 5745, 5725),
+        "B": (5733, 5752, 5771, 5790, 5809, 5828, 5847, 5866),
+        "E": (5705, 5685, 5665, 5645, 5885, 5905, 5925, 5945),
+        "F": (5740, 5760, 5780, 5800, 5820, 5840, 5860, 5880),
+        "R": (5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917),
+    }
+    chans = []
+    for lane, (b, freqs) in enumerate(bands.items()):
+        for i, f in enumerate(freqs, 1):
+            outside = not 5725 <= f <= 5875
+            chans.append(Channel(f"{b}{i}", f - 8, f + 8, lane=lane,
+                                 note=f"Funkvideo Band {b}, {f} MHz" + (" – außerhalb SRD-Bereich" if outside else ""),
+                                 style="extended" if outside else ""))
+    return ChannelPlan("video58", "Funkvideo 5,8 GHz", "#ef4444", chans,
+                       "analoge Funkkameras/FPV, Bänder A, B, E, F, R (je eine Zeile)")
+
+
 def _qo100() -> ChannelPlan:
     chans = [
         Channel("QO-100 Uplink", 2400.000, 2409.500),
@@ -94,5 +156,5 @@ def get_plan(plan_id: str) -> ChannelPlan:
     return _PLANS[plan_id]
 
 
-for _p in (_wifi(), _bluetooth(), _zigbee(), _qo100()):
+for _p in (_wifi(), _bluetooth(), _zigbee(), _qo100(), _wifi5(), _reg5(), _video58()):
     register_plan(_p)

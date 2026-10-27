@@ -243,11 +243,11 @@ async def test_dienst_csv_und_tageszeit(tmp_path):
     await svc.start()
     # 12:30 Ortszeit von heute (Europe/Berlin)
     from stoersucher.timeutil import to_local
-    noon = to_local(time.time()).replace(hour=12, minute=30, second=0, microsecond=0).timestamp()
-    if noon > time.time():
-        noon -= 86400
+    def noon_days_ago(k):  # je Kalendertag 12:30 Ortszeit (Sommer-/Winterzeit beachten)
+        d = to_local(time.time() - (k + 1) * 86400)
+        return d.replace(hour=12, minute=30, second=0, microsecond=0).timestamp()
     for k in range(3):
-        e = make_event(100 + k, noon - k * 86400, dur=61.5)
+        e = make_event(100 + k, noon_days_ago(k), dur=61.5)
         svc.on_event("started", e)
         svc.on_event("ended", e)
     text = await svc.events_csv({})

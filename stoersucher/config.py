@@ -33,6 +33,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "replay_loop": True,
     },
     "sweep": {
+        # Band: "2g4" (2,4 GHz), "5g" (5 GHz) oder "eigen" (Bereich/Auflösung frei eingestellt).
+        # Ein Band setzt Frequenzbereich und Bin-Breite automatisch (siehe bands.py).
+        "band": "2g4",
         "freq_min_mhz": 2400,
         "freq_max_mhz": 2500,
         # Gewünschte Bin-Breite. hackrf_sweep rundet auf 20 MHz / FFT-Größe.
@@ -47,9 +50,9 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "simulator": {
         "sweeps_per_second": 20.0,
         "noise_floor_db": -75.0,
-        "wifi_channels": [1, 6, 11],
+        "wifi_channels": [1, 6, 11, 36, 100],
         "bluetooth": True,
-        # "" | "microwave" | "carrier" | "wideband"
+        # "" | "microwave" | "carrier" | "wideband" | "video58" (Funkkamera 5,8 GHz)
         "interferer": "",
         "carrier_freq_mhz": 2437.5,
         # Störer zeitweise: an/aus in Sekunden (beide 0 = dauerhaft an)
@@ -186,6 +189,7 @@ class Config:
                 if key not in DEFAULTS[section]:
                     raise ConfigError(f"Unbekannter Schlüssel: {section}.{key}")
                 merged[section][key] = _coerce(section, key, value)
+        _apply_band(merged["sweep"], changes.get("sweep", {}))
         validate(merged)
         self.data = merged
 
@@ -266,7 +270,7 @@ def validate(data: dict[str, dict[str, Any]]) -> None:
         raise ConfigError("sweep.vga_gain_db muss gerade sein")
     if data["display"]["waterfall_colormap"] not in COLORMAPS:
         raise ConfigError(f"Unbekannte Farbskala: {data['display']['waterfall_colormap']}")
-    if data["simulator"]["interferer"] not in ("", "microwave", "carrier", "wideband"):
+    if data["simulator"]["interferer"] not in ("", "microwave", "carrier", "wideband", "video58"):
         raise ConfigError(f"Unbekannter Störer: {data['simulator']['interferer']}")
     host = str(data["web"]["host"]).strip()
     if not _valid_host(host):
@@ -294,6 +298,9 @@ def validate(data: dict[str, dict[str, Any]]) -> None:
     for name in m["classifiers"]:
         if name not in classifier_names():
             raise ConfigError(f"Unbekannter Klassifizierer: {name}")
+    from .bands import band_ids
+    if data["sweep"]["band"] not in band_ids():
+        raise ConfigError(f"Unbekanntes Band: {data['sweep']['band']} (möglich: {', '.join(band_ids())})")
     if data["source"]["type"] not in ("hackrf", "simulator", "replay"):
         raise ConfigError(f"Unbekannter Quellentyp: {data['source']['type']}")
 
@@ -313,6 +320,20 @@ def _migrate_1_to_2(raw: dict[str, Any]) -> dict[str, Any]:
     web.pop("api_token", None)
     raw["config_version"] = 2
     return raw
+
+
+def _apply_band(sweep: dict[str, Any], changed: dict[str, Any]) -> None:
+    """Bandvorgabe anwenden bzw. Band an frei geänderte Werte anpassen."""
+    from .bands import BANDS, CUSTOM, detect_band
+    band = sweep.get("band")
+    if "band" in changed and band not in BANDS and band != CUSTOM:
+        raise ConfigError(f"Unbekanntes Band: {band} (möglich: {', '.join([*BANDS, CUSTOM])})")
+    if "band" in changed and band in BANDS:
+        b = BANDS[band]
+        sweep.update(freq_min_mhz=b.f_min_mhz, freq_max_mhz=b.f_max_mhz, bin_width_hz=b.bin_width_hz)
+    elif any(k in changed for k in ("freq_min_mhz", "freq_max_mhz", "bin_width_hz")) or band != CUSTOM:
+        # Bereich/Auflösung von Hand geändert (oder Band passt nicht zu den Werten): Band ermitteln
+        sweep["band"] = detect_band(sweep["freq_min_mhz"], sweep["freq_max_mhz"], sweep["bin_width_hz"])
 
 
 def merge_with_defaults(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -346,6 +367,7 @@ def merge_with_defaults(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
             log.info("Fehlende Werte in [%s] mit Standard ergänzt: %s", section, ", ".join(missing))
         elif section not in raw and raw:
             log.info("Abschnitt [%s] fehlt – Standardwerte verwendet", section)
+    _apply_band(result["sweep"], {})  # Band aus Bereich ableiten (ältere Dateien ohne "band")
     return result
 
 
@@ -396,7 +418,7 @@ def _toml_value(v: Any) -> str:
 
 def dumps_toml(data: dict[str, Any]) -> str:
     """Zwei Ebenen: Werte auf oberster Ebene, dann ``[abschnitt]``-Tabellen."""
-    lines = ["# Konfiguration Störsucher 2,4 GHz", "# Wird auch von der Oberfläche geschrieben.", ""]
+    lines = ["# Konfiguration Störsucher 2,4/5 GHz", "# Wird auch von der Oberfläche geschrieben.", ""]
     for k, v in data.items():
         if not isinstance(v, dict):
             lines.append(f"{k} = {_toml_value(v)}")

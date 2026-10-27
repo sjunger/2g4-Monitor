@@ -14,7 +14,7 @@ REST-API:
     GET  /api/events.csv     dieselben Filter als CSV (Semikolon, Dezimalkomma)
     GET  /api/events/{id}    ein Ereignis mit Spektrum-Schnappschuss
     POST /api/monitor/relearn  Grundlinie neu lernen
-    GET  /api/history        Heatmap: range (hour|day|week), end (Unix-Zeit), kind (max|mean)
+    GET  /api/history        Heatmap: range (hour|day|week), end (Unix-Zeit), kind (max|mean), band (2g4|5g)
     GET  /api/stats/hourly   Ereignisse je Tagesstunde: days, Filter wie /api/events
     GET  /api/storage        Datenbank-Statistik
     GET  /api/raw.txt        Rohdaten-Ringpuffer im Format von hackrf_sweep
@@ -34,6 +34,7 @@ from aiohttp import WSMsgType, web
 
 from .. import APP_NAME, __version__, lifecycle
 from ..auth import Auth
+from ..bands import BANDS, band_range
 from ..channels import get_plans
 from ..config import ConfigError
 from ..engine import Client, Engine
@@ -230,7 +231,15 @@ async def api_history(request: web.Request) -> web.Response:
         end_ts = float(end) if end else None
     except ValueError:
         return web.json_response({"error": "end muss eine Unix-Zeit sein"}, status=400)
-    return web.json_response(await engine.storage.history(range_name, end_ts, kind))
+    band = request.query.get("band", "")
+    f_range = band_range(band) if band else None
+    if band and f_range is None:
+        return web.json_response({"error": f"Unbekanntes Band: {band}"}, status=400)
+    return web.json_response(await engine.storage.history(range_name, end_ts, kind, f_range))
+
+
+async def api_bands(request: web.Request) -> web.Response:
+    return web.json_response([b.to_dict() for b in BANDS.values()])
 
 
 async def api_hourly(request: web.Request) -> web.Response:
@@ -311,6 +320,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_get("/api/config", api_config_get)
     app.router.add_put("/api/config", api_config_put)
     app.router.add_get("/api/channelplans", api_channelplans)
+    app.router.add_get("/api/bands", api_bands)
     app.router.add_post("/api/simulator", api_simulator)
     app.router.add_get("/api/events", api_events)
     app.router.add_get("/api/events.csv", api_events_csv)

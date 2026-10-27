@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "stoersucher"
 dynamic = ["version"]
-description = "Störsucher für das 2,4-GHz-ISM-Band mit HackRF One (nur Empfang)"
+description = "Störsucher für die Bänder 2,4 und 5 GHz mit HackRF One (nur Empfang)"
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Stefan Junger", email = "stefan@junger.net" }]

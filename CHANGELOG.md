@@ -6,6 +6,33 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.2.0] – 2026-10-27
+
+### Hinzugefügt
+- **5‑GHz‑Band**, umschaltbar mit „2,4 GHz | 5 GHz“ im Live-Reiter (und in den
+  Einstellungen): 5150–5925 MHz mit 1 MHz Auflösung (775 Bins, ~10 Sweeps/s).
+  Neue Einstellung `sweep.band` (`2g4`, `5g`, `eigen`); `GET /api/bands`.
+- Kanalraster 5 GHz: WLAN 36–177 (20 MHz) mit Hinweisen (DFS, Wetterradar, SRD max. 25 mW),
+  „Bereiche 5 GHz“ (EU-WLAN, SRD) und Funkvideo 5,8 GHz (Bänder A/B/E/F/R, je eine Zeile).
+- Kennzeichnung des erweiterten Bereichs außerhalb der EU-Zuteilung (5875–5925 MHz):
+  im Spektrum orange schraffiert mit „nicht EU“, betroffene Kanäle blass/gestrichelt,
+  Hinweise in der Cursoranzeige.
+- Grundlinie je Band (eigene Datei je Frequenzraster); beim Bandwechsel wird die
+  Grundlinie des alten Bands gesichert, beim Zurückschalten weiterverwendet.
+- Verlauf mit Bandauswahl (`/api/history?band=…`), Ereignisfilter „Band“ (gilt auch für
+  das Tageszeit-Histogramm).
+- Simulator: WLAN-Kanäle im 5-GHz-Band, Störer „Funkkamera 5,8 GHz“ (`video58`).
+- Tests für Bandvorgaben, Kanalraster, Grundlinie je Band, Verlauf nach Band und
+  Bandwechsel über die Engine (insgesamt 178 Tests).
+
+### Geändert
+- Name „Störsucher 2,4/5 GHz“.
+- Es werden nur die Kanalraster angeboten, die im gemessenen Bereich liegen.
+- Nach einem Bandwechsel passt sich der Pegelbereich der Anzeige automatisch an.
+
+### Behoben
+- Test der Tageszeit-Statistik rechnete über die Zeitumstellung hinweg mit 24-h-Tagen.
+
 ## [1.1.1] – 2026-10-18
 
 ### Geändert
@@ -250,6 +277,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.2.0]: ./
 [1.1.1]: ./
 [1.1.0]: ./
 [1.0.0]: ./

@@ -73,6 +73,16 @@ class Monitor:
 
     @property
     def baseline_path(self) -> Path:
+        """Je Frequenzraster eine eigene Datei – beim Bandwechsel bleibt die gelernte Grundlinie erhalten."""
+        data = Path(self.cfg["storage"]["data_dir"])
+        if self.axis is None:
+            return data / "baseline.npz"
+        a = self.axis
+        return data / f"baseline_{a.start_hz / 1e6:.0f}-{a.stop_hz / 1e6:.0f}_{a.bin_width_hz:.0f}.npz"
+
+    @property
+    def legacy_baseline_path(self) -> Path:
+        """Dateiname bis Version 1.1 (nur ein Band)."""
         return Path(self.cfg["storage"]["data_dir"]) / "baseline.npz"
 
     def _build_plugins(self) -> None:
@@ -119,10 +129,12 @@ class Monitor:
 
     def _new_axis(self, axis: FrequencyAxis) -> None:
         self._end_all()
+        self.save()  # Grundlinie des bisherigen Bands sichern (z. B. beim Bandwechsel)
         self.axis = axis
         self.excluded = exclusion_mask(axis, self.params["exclusions"])
         self.baseline = self._new_baseline(axis)
-        if self.baseline.load(self.baseline_path, self.gain_key):
+        if self.baseline.load(self.baseline_path, self.gain_key) or \
+                self.baseline.load(self.legacy_baseline_path, self.gain_key):
             self.on_notice("Gespeicherte Grundlinie übernommen – Überwachung aktiv.", "info")
             assert self.baseline.levels is not None
             self.on_baseline(self.baseline.levels)

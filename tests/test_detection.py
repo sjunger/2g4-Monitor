@@ -183,7 +183,7 @@ def test_monitor_lernphase_dann_ereignis(tmp_path):
     st = m.status()
     assert st["learning"] is False and st["active"] is True
     assert any("Lernphase abgeschlossen" in n for n in log["notices"])
-    assert (tmp_path / "baseline.npz").exists()  # nach Lernphase gesichert
+    assert list(tmp_path.glob("baseline_*.npz"))  # nach Lernphase gesichert (je Raster eine Datei)
     t = feed(m, burst(60, 70), 5, t)
     assert st["events_total"] == 0 and m.status()["active_events"] == 1
     t = feed(m, quiet, 6, t)

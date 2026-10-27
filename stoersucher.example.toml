@@ -1,4 +1,4 @@
-# Konfiguration Störsucher 2,4 GHz
+# Konfiguration Störsucher 2,4/5 GHz
 # Wird auch von der Oberfläche geschrieben.
 
 config_version = 2
@@ -12,6 +12,7 @@ replay_speed = 1.0
 replay_loop = true
 
 [sweep]
+band = "2g4"
 freq_min_mhz = 2400
 freq_max_mhz = 2500
 bin_width_hz = 250000
@@ -23,7 +24,7 @@ watchdog_s = 5.0
 [simulator]
 sweeps_per_second = 20.0
 noise_floor_db = -75.0
-wifi_channels = [1, 6, 11]
+wifi_channels = [1, 6, 11, 36, 100]
 bluetooth = true
 interferer = ""
 carrier_freq_mhz = 2437.5

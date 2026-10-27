@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Störsucher 2,4 GHz</title>
-<meta name="description" content="Überwachung des 2,4-GHz-ISM-Bands mit HackRF One – nur Empfang">
+<title>Störsucher 2,4/5 GHz</title>
+<meta name="description" content="Überwachung der Bänder 2,4 und 5 GHz mit HackRF One – nur Empfang">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230f172a'/%3E%3Cpath d='M6 52 L14 46 L20 49 L26 30 L30 44 L34 14 L38 42 L42 34 L48 47 L58 50' fill='none' stroke='%2322d3ee' stroke-width='4' stroke-linejoin='round' stroke-linecap='round'/%3E%3Ccircle cx='34' cy='14' r='5' fill='%23f97316'/%3E%3C/svg%3E">
 <style>
 /* ---------- Farben (hell/dunkel) ---------- */
@@ -239,9 +239,9 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
 <body>
 
 <header class="top">
-  <div class="brand" title="Störsucher 2,4 GHz">
+  <div class="brand" title="Störsucher 2,4/5 GHz">
     <svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#0f172a"/><path d="M6 52 L14 46 L20 49 L26 30 L30 44 L34 14 L38 42 L42 34 L48 47 L58 50" fill="none" stroke="#22d3ee" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="34" cy="14" r="5" fill="#f97316"/></svg>
-    <span>Störsucher 2,4&nbsp;GHz</span>
+    <span>Störsucher 2,4/5&nbsp;GHz</span>
   </div>
   <div class="status" id="status" aria-live="polite">
     <span class="chip" id="st-source" title="Datenquelle"><i class="dot"></i><b>Verbinde …</b></span>
@@ -274,6 +274,11 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
     <div class="alert" id="source-alert"></div>
     <div class="toolbar">
       <div class="group">
+        <span class="lbl">Band</span>
+        <div class="seg" id="band-seg"><button data-band="2g4">2,4 GHz</button><button data-band="5g">5 GHz</button></div>
+        <span class="lbl" id="band-custom" style="display:none">eigener Bereich</span>
+      </div>
+      <div class="group">
         <span class="lbl">Kurven</span>
         <label class="toggle" style="color:var(--cur)"><input type="checkbox" data-show="cur"><i class="sw"></i>Aktuell</label>
         <label class="toggle" style="color:var(--avg)"><input type="checkbox" data-show="avg"><i class="sw"></i>Mittel</label>
@@ -304,6 +309,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
           <option value="microwave">Störer: Mikrowelle</option>
           <option value="carrier">Störer: Dauerträger</option>
           <option value="wideband">Störer: Breitband</option>
+          <option value="video58">Störer: Funkkamera 5,8 GHz</option>
         </select>
       </div>
     </div>
@@ -337,6 +343,9 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
     <div class="toolbar" id="ev-filter">
       <div class="group">
         <span class="lbl">Zeitraum</span>
+        <select class="sm" id="evf-band" aria-label="Band">
+          <option value="all">alle Bänder</option><option value="2g4">2,4 GHz</option><option value="5g">5 GHz</option>
+        </select>
         <select class="sm" id="evf-period">
           <option value="3600">letzte Stunde</option><option value="86400">letzte 24 h</option>
           <option value="604800">letzte 7 Tage</option><option value="2592000">letzte 30 Tage</option>
@@ -398,6 +407,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
   <!-- ================= VERLAUF ================= -->
   <section class="tab" id="tab-history" role="tabpanel">
     <div class="toolbar">
+      <div class="seg" id="hist-band"><button data-band="2g4">2,4 GHz</button><button data-band="5g">5 GHz</button></div>
       <div class="seg" id="hist-range">
         <button data-r="hour">Stunde</button><button data-r="day">Tag</button><button data-r="week">Woche</button>
       </div>
@@ -437,6 +447,12 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
       <div class="settings">
         <fieldset>
           <legend>Empfang</legend>
+          <label class="field"><span>Band<small>setzt Bereich und Auflösung</small></span>
+            <select name="sweep.band">
+              <option value="2g4">2,4 GHz (2400–2500 MHz)</option>
+              <option value="5g">5 GHz (5150–5925 MHz)</option>
+              <option value="eigen">eigener Bereich</option>
+            </select></label>
           <label class="field"><span>Frequenz von (MHz)</span><input name="sweep.freq_min_mhz" type="number" min="1" max="7249" step="1" required></label>
           <label class="field"><span>Frequenz bis (MHz)</span><input name="sweep.freq_max_mhz" type="number" min="2" max="7250" step="1" required></label>
           <label class="field"><span>Bin-Breite<small id="bw-hint"></small></span>
@@ -480,6 +496,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
             <select name="simulator.interferer">
               <option value="">kein</option><option value="microwave">Mikrowelle</option>
               <option value="carrier">Dauerträger</option><option value="wideband">Breitband</option>
+              <option value="video58">Funkkamera 5,8 GHz</option>
             </select></label>
         </fieldset>
         <fieldset>
@@ -584,7 +601,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
 <div id="login" role="dialog" aria-label="Anmeldung">
   <form id="login-form">
     <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true"><rect width="64" height="64" rx="12" fill="#0f172a"/><path d="M6 52 L14 46 L20 49 L26 30 L30 44 L34 14 L38 42 L42 34 L48 47 L58 50" fill="none" stroke="#22d3ee" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="34" cy="14" r="5" fill="#f97316"/></svg>
-    <h2>Störsucher 2,4 GHz</h2>
+    <h2>Störsucher 2,4/5 GHz</h2>
     <div style="color:var(--muted);font-size:13px">Anmeldung erforderlich</div>
     <input type="password" id="login-pw" placeholder="Passwort" autocomplete="current-password" aria-label="Passwort" required>
     <button type="submit" class="btn primary">Anmelden</button>
@@ -596,7 +613,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
 <script>
 'use strict';
 /* =====================================================================
-   Störsucher 2,4 GHz – Weboberfläche
+   Störsucher 2,4/5 GHz – Weboberfläche
    Eigenständig: keine externen Bibliotheken, alles per Canvas gezeichnet.
    ===================================================================== */
 const VERSION = '__VERSION__';
@@ -620,10 +637,10 @@ const COOKIE_MAX_AGE = 7 * 24 * 3600; // 7 Tage
 const DEFAULT_UI = {
   tab: 'live', theme: 'auto',
   show: { cur: true, avg: true, max: true, base: true },
-  grids: { wifi: true, bluetooth: false, zigbee: false, qo100: false },
+  grids: { wifi: true, bluetooth: false, zigbee: false, qo100: false, wifi5: true, reg5: true, video58: false },
   zoom: null, yMin: -100, yMax: -20, wfAuto: true, wfMin: -90, wfMax: -40,
-  evf: { period: '86400', fmin: '', fmax: '', mindur: '', minpeak: '' },
-  hist: { range: 'day', kind: 'max', events: true }, hourly: { days: 30, weekday: false },
+  evf: { band: 'all', period: '86400', fmin: '', fmax: '', mindur: '', minpeak: '' },
+  hist: { range: 'day', kind: 'max', events: true, band: '' }, hourly: { days: 30, weekday: false },
 };
 let ui = JSON.parse(JSON.stringify(DEFAULT_UI));
 let consent = false;
@@ -741,7 +758,10 @@ function setAxis(a, wfInfo) {
   cur = avg = maxHold = baseline = null;
   if (ui.zoom && (ui.zoom[1] <= axisLo() || ui.zoom[0] >= axisHi())) ui.zoom = null;
   wfAlloc(a.num_bins, wfInfo ? wfInfo.rows : 600, wfInfo ? wfInfo.row_s : 0.5);
-  updateZoomInputs(); updateSysinfo();
+  updateZoomInputs(); updateSysinfo(); updateGridToggles();
+  const key = `${a.start_hz}-${a.num_bins}-${a.bin_width_hz}`;
+  if (lastAxisKey && key !== lastAxisKey) setTimeout(() => $('#y-auto').click(), 2500);  // anderes Band: Pegel neu anpassen
+  lastAxisKey = key;
   dirtySpec = dirtyWf = true;
 }
 
@@ -803,6 +823,8 @@ function onJson(m) {
       }
       display = m.display; sourceType = m.source_type;
       if (m.monitor) monitorCfg = m.monitor;
+      if (m.bands) bands = Object.fromEntries(m.bands.map(b => [b.id, b]));
+      setBand(m.band);
       for (const ev of m.active_events || []) events.set(ev.id, ev);
       if (ui.tab === 'events') loadEventList(true);
       if (m.axis) setAxis(m.axis, m.waterfall);
@@ -818,6 +840,7 @@ function onJson(m) {
     case 'config':
       display = m.display; sourceType = m.source_type; setInterfererUi(m.interferer);
       if (m.monitor) monitorCfg = m.monitor;
+      setBand(m.band);
       recolorWaterfall(); dirtySpec = true; updateSysinfo();
       break;
     case 'reset':
@@ -924,6 +947,13 @@ function renderStatus() {
 /* ---------------- Kanalraster ---------------- */
 const GRID_LANE = 11; // Höhe einer Spur im Rasterstreifen (px)
 function layoutPlan(p) {
+  p._lo = Math.min(...p.channels.map(c => c.f_low_mhz));
+  p._hi = Math.max(...p.channels.map(c => c.f_high_mhz));
+  if (p.channels.some(c => c.lane != null)) {   // feste Spuren (z. B. ein Funkvideo-Band je Zeile)
+    p._items = p.channels.map(ch => ({ ch, lane: ch.lane || 0 }));
+    p._lanes = Math.max(...p.channels.map(c => c.lane || 0)) + 1;
+    return;
+  }
   // Überlappende Kanäle auf Spuren verteilen (gierig)
   const lanes = [];
   const items = [...p.channels].sort((a, b) => a.f_low_mhz - b.f_low_mhz || (b.f_high_mhz - b.f_low_mhz) - (a.f_high_mhz - a.f_low_mhz));
@@ -948,18 +978,46 @@ async function loadPlans() {
       const cb = $('input', lab);
       cb.checked = !!ui.grids[p.id];
       cb.onchange = () => { ui.grids[p.id] = cb.checked; saveUi(); dirtySpec = true; };
+      p._toggle = lab;
       box.appendChild(lab);
     }
+    updateGridToggles();
     dirtySpec = true;
   } catch (e) { toast('Kanalraster konnten nicht geladen werden', 'warn'); }
 }
-const activePlans = () => plans.filter(p => ui.grids[p.id]);
+// Nur Raster anbieten und zeichnen, die im gemessenen Bereich liegen
+const planVisible = p => !axis || (p._hi > axisLo() && p._lo < axisHi());
+const activePlans = () => plans.filter(p => ui.grids[p.id] && planVisible(p));
+function updateGridToggles() {
+  for (const p of plans) if (p._toggle) p._toggle.style.display = planVisible(p) ? '' : 'none';
+}
 function channelsAt(f) {
   const out = [];
   for (const p of activePlans())
-    for (const { ch } of p._items) if (f >= ch.f_low_mhz && f < ch.f_high_mhz) out.push(ch.label);
+    for (const { ch } of p._items)
+      if (f >= ch.f_low_mhz && f < ch.f_high_mhz) out.push(ch.label + (ch.note ? ` (${ch.note})` : ''));
   return out;
 }
+
+/* ---------------- Band ---------------- */
+let bands = {}, currentBand = '2g4', lastAxisKey = '';
+function setBand(b) {
+  if (!b) return;
+  currentBand = b;
+  for (const btn of $$('#band-seg button')) btn.classList.toggle('active', btn.dataset.band === b);
+  $('#band-custom').style.display = b === 'eigen' ? '' : 'none';
+  if (!ui.hist.band) histUiSync();
+}
+for (const btn of $$('#band-seg button')) btn.onclick = async () => {
+  const b = btn.dataset.band;
+  if (b === currentBand) return;
+  const r = await fetch('/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sweep: { band: b } }) });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(body.error || 'Band konnte nicht umgeschaltet werden', 'err'); return; }
+  ui.zoom = null; saveUi();
+  if (b === '5g') toast('5 GHz: ca. 10 Sweeps/s. Für brauchbare Pegel eine 5-GHz-taugliche Antenne verwenden.', 'info', 9000);
+};
 
 /* ---------------- Hilfen fürs Zeichnen ---------------- */
 function fitCanvas(cv) {
@@ -1026,10 +1084,23 @@ function drawSpectrum() {
       if (ch.f_high_mhz < lo || ch.f_low_mhz > hi) continue;
       const x0 = Math.max(pl, X(ch.f_low_mhz)), x1 = Math.min(pr, X(ch.f_high_mhz));
       const y = gy + lane * GRID_LANE;
-      ctx.globalAlpha = ch.highlight ? 0.9 : 0.45;
+      const ext = ch.style === 'extended';
+      ctx.globalAlpha = ext ? 0.22 : ch.highlight ? 0.9 : 0.45;
       ctx.fillStyle = p.color;
       ctx.fillRect(x0 + .5, y, Math.max(1, x1 - x0 - 1), GRID_LANE - 2);
-      if (ch.highlight) { ctx.globalAlpha = 0.07; ctx.fillRect(x0, pt, x1 - x0, ph); }
+      if (ext) {   // erweiterter Bereich (nicht EU): gestrichelter Rahmen
+        ctx.globalAlpha = 0.9; ctx.strokeStyle = p.color; ctx.setLineDash([3, 2]);
+        ctx.strokeRect(x0 + 1, y + .5, Math.max(1, x1 - x0 - 2), GRID_LANE - 3); ctx.setLineDash([]);
+      }
+      if (ch.highlight && ext) {   // im Diagramm orange schraffieren und beschriften
+        ctx.save(); ctx.beginPath(); ctx.rect(x0, pt, x1 - x0, ph); ctx.clip();
+        ctx.globalAlpha = 0.18; ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1; ctx.beginPath();
+        for (let xx = x0 - ph; xx < x1; xx += 8) { ctx.moveTo(xx, pt + ph); ctx.lineTo(xx + ph, pt); }
+        ctx.stroke(); ctx.restore();
+        ctx.globalAlpha = 1; ctx.fillStyle = '#f59e0b'; ctx.font = '10px system-ui, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        if (x1 - x0 > 40) ctx.fillText('nicht EU', (x0 + x1) / 2, pt + 4);
+      } else if (ch.highlight) { ctx.globalAlpha = 0.07; ctx.fillRect(x0, pt, x1 - x0, ph); }
       ctx.globalAlpha = 1;
       const label = ch.label.replace(/^(WLAN|BT|Zigbee) /, '');
       ctx.font = '9px system-ui, sans-serif';
@@ -1636,20 +1707,21 @@ function evFilterParams() {
     if (a) q.set('from', new Date(a).getTime() / 1000);
     if (b) q.set('to', new Date(b).getTime() / 1000);
   } else if (f.period !== 'all') q.set('from', Math.floor(now - Number(f.period)));
-  if (f.fmin !== '') q.set('f_min', f.fmin);
-  if (f.fmax !== '') q.set('f_max', f.fmax);
+  const br = f.band && f.band !== 'all' && bands[f.band];
+  if (f.fmin !== '') q.set('f_min', f.fmin); else if (br) q.set('f_min', br.f_min_mhz);
+  if (f.fmax !== '') q.set('f_max', f.fmax); else if (br) q.set('f_max', br.f_max_mhz);
   if (f.mindur !== '') q.set('min_duration', f.mindur);
   if (f.minpeak !== '') q.set('min_peak', Number(f.minpeak) - calOff()); // Anzeige -> relativ
   return q;
 }
 function readEvFilter() {
-  ui.evf = { period: $('#evf-period').value, fmin: $('#evf-fmin').value, fmax: $('#evf-fmax').value,
+  ui.evf = { band: $('#evf-band').value, period: $('#evf-period').value, fmin: $('#evf-fmin').value, fmax: $('#evf-fmax').value,
              mindur: $('#evf-mindur').value, minpeak: $('#evf-minpeak').value };
   saveUi();
 }
 function applyEvFilterUi() {
   const f = ui.evf;
-  $('#evf-period').value = f.period; $('#evf-fmin').value = f.fmin; $('#evf-fmax').value = f.fmax;
+  $('#evf-band').value = f.band || 'all'; $('#evf-period').value = f.period; $('#evf-fmin').value = f.fmin; $('#evf-fmax').value = f.fmax;
   $('#evf-mindur').value = f.mindur; $('#evf-minpeak').value = f.minpeak;
   $('#evf-custom').style.display = f.period === 'custom' ? '' : 'none';
 }
@@ -1796,12 +1868,16 @@ let hist = null, histEnd = null, histOff = document.createElement('canvas'), his
 const fmtDay = new Intl.DateTimeFormat('de-DE', { timeZone: TZ, weekday: 'short', day: '2-digit', month: '2-digit' });
 const fmtHM = new Intl.DateTimeFormat('de-DE', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
 function histUiSync() {
+  const hb = ui.hist.band || currentBand;
+  for (const b of $$('#hist-band button')) b.classList.toggle('active', b.dataset.band === hb);
   for (const b of $$('#hist-range button')) b.classList.toggle('active', b.dataset.r === ui.hist.range);
   $('#hist-kind').value = ui.hist.kind; $('#hist-events').checked = ui.hist.events;
   $('#hourly-days').value = String(ui.hourly.days); $('#hourly-weekday').checked = ui.hourly.weekday;
 }
 async function loadHistory() {
   const q = new URLSearchParams({ range: ui.hist.range, kind: ui.hist.kind });
+  const hb = ui.hist.band || (currentBand !== 'eigen' ? currentBand : '');
+  if (hb) q.set('band', hb);
   if (histEnd) q.set('end', histEnd);
   try {
     const r = await fetch('/api/history?' + q);
@@ -1928,6 +2004,7 @@ $('#hist').addEventListener('click', e => {
   if (ev) { showTab('events'); showEvent(ev.id); }
 });
 for (const b of $$('#hist-range button')) b.onclick = () => { ui.hist.range = b.dataset.r; histEnd = null; histUiSync(); saveUi(); loadHistory(); };
+for (const b of $$('#hist-band button')) b.onclick = () => { ui.hist.band = b.dataset.band; histUiSync(); saveUi(); loadHistory(); };
 $('#hist-prev').onclick = () => { histEnd = (histEnd || Date.now() / 1000) - HIST_SPAN[ui.hist.range]; loadHistory(); };
 $('#hist-next').onclick = () => { const e = (histEnd || 0) + HIST_SPAN[ui.hist.range]; histEnd = e >= Date.now() / 1000 ? null : e; loadHistory(); };
 $('#hist-now').onclick = () => { histEnd = null; loadHistory(); };

@@ -2,12 +2,13 @@
 
 Bestandteile:
 - Rauschteppich mit leichter Welligkeit je 20-MHz-Abschnitt (wie beim HackRF)
-- WLAN-Blöcke (20 MHz, flach mit Flanken), zeitweise aktiv
+- WLAN-Blöcke (20 MHz, flach mit Flanken), zeitweise aktiv; Kanäle 1–14 (2,4 GHz) und ab 36 (5 GHz)
 - Bluetooth Classic (Frequenzsprünge auf 79 Kanälen) und BLE-Advertising
 - zuschaltbarer Störer:
     * ``microwave`` – breiter Buckel ca. 2440–2470 MHz, wandernde Mitte, 50-Hz-Takt
     * ``carrier``   – schmaler Dauerträger (z. B. analoge Funkkamera)
     * ``wideband``  – breitbandige Rauschanhebung (z. B. USB 3, Netzteil)
+    * ``video58``   – analoge Funkkamera 5,8 GHz (Dauersender bei 5800 MHz)
 
 Der Störer kann zur Laufzeit über :meth:`SimulatorSource.set_interferer` umgeschaltet
 und zeitweise (an/aus-Zyklus) betrieben werden.
@@ -25,7 +26,16 @@ import numpy as np
 from ..model import FrequencyAxis, Sweep, SweepSettings
 from .base import SweepSource, register_source
 
-INTERFERER_TYPES = ("", "microwave", "carrier", "wideband")
+INTERFERER_TYPES = ("", "microwave", "carrier", "wideband", "video58")
+
+
+def wifi_center_mhz(channel: int) -> float:
+    """Mittenfrequenz eines WLAN-Kanals: 1–14 im 2,4-GHz-Band, ab 32 im 5-GHz-Band."""
+    if channel == 14:
+        return 2484.0
+    if channel <= 13:
+        return 2412.0 + 5 * (channel - 1)
+    return 5000.0 + 5 * channel
 
 
 @dataclass
@@ -33,7 +43,7 @@ class SimulatorParams:
     sweeps_per_second: float = 20.0
     noise_floor_db: float = -75.0
     noise_std_db: float = 3.0
-    wifi_channels: list[int] = field(default_factory=lambda: [1, 6, 11])
+    wifi_channels: list[int] = field(default_factory=lambda: [1, 6, 11, 36, 100])
     wifi_duty: float = 0.2  # Anteil der Sweeps mit WLAN-Aktivität je Kanal
     wifi_level_db: float = -50.0
     bluetooth: bool = True
@@ -94,10 +104,12 @@ class SweepGenerator:
                   + self.rng.normal(0, p.noise_std_db, n)).astype(np.float64)
 
         # WLAN: jeder Kanal mit eigener Aktivität, Pegel schwankt je Burst
+        lo, hi = self.f_mhz[0] - 15, self.f_mhz[-1] + 15
         for ch in p.wifi_channels:
+            if not lo <= wifi_center_mhz(ch) <= hi:
+                continue  # Kanal liegt außerhalb des gemessenen Bereichs
             if self.rng.random() < p.wifi_duty:
-                center = 2412 + 5 * (ch - 1)
-                shape = self._block(center, 16.6, 1.5)
+                shape = self._block(wifi_center_mhz(ch), 16.6, 1.5)
                 lvl = p.wifi_level_db + self.gain_offset + self.rng.normal(0, 4)
                 sig = lvl + 10 * np.log10(np.maximum(shape, 1e-6)) + self.rng.normal(0, 1.5, n)
                 self._add_power(levels, sig, shape)
@@ -131,6 +143,12 @@ class SweepGenerator:
                 self._add_power(levels, np.full(n, -35 + self.gain_offset + self.rng.normal(0, 0.5)), shape)
             elif kind == "wideband":
                 levels += 7 + 2 * np.sin(2 * np.pi * (self.f_mhz - 2400) / 60)
+            elif kind == "video58":
+                # analoge Funkkamera 5,8 GHz (Band F4, 5800 MHz): Dauersender, ca. 12 MHz breit
+                shape = self._block(5800, 10, 3)
+                lvl = -42 + self.gain_offset + self.rng.normal(0, 1)
+                sig = lvl + 10 * np.log10(np.maximum(shape, 1e-6)) + self.rng.normal(0, 1, n)
+                self._add_power(levels, sig, shape)
 
         return levels.astype(np.float32)
 

@@ -27,7 +27,8 @@ curl -H "Authorization: Bearer $TOKEN" http://raspberrypi.local:8240/api/status
 | `GET /api/status` | Quelle (Zustand, Sweeps/s, Verstärkung, Zähler), Überwachung (Lernphase, laufende Ereignisse), Laufzeit, Clients, `service_managed` |
 | `GET /api/config` | Konfiguration; Hashes ersetzt durch `password_set` / `api_token_set` |
 | `PUT /api/config` | Änderungen `{"abschnitt": {"schlüssel": wert}}`; Antwort `{"ok", "notes", "config"}` oder `400 {"error"}` |
-| `GET /api/channelplans` | Kanalraster mit Kanälen (`label`, `f_low_mhz`, `f_high_mhz`, `f_center_mhz`, `highlight`) |
+| `GET /api/channelplans` | Kanalraster mit Kanälen (`label`, `f_low_mhz`, `f_high_mhz`, `f_center_mhz`, `highlight`, `note`, `style` – `"extended"` = nicht EU –, `lane`) |
+| `GET /api/bands` | Bandvorgaben (`id`, `name`, `f_min_mhz`, `f_max_mhz`, `bin_width_hz`, `plans`, `note`) |
 | `POST /api/simulator` | `{"interferer": "microwave"}` – Störer im Simulator umschalten |
 | `POST /api/restart` | Programm geordnet neu starten |
 | `POST /api/shutdown` | Programm beenden (nicht im systemd‑Dienst: dann `409`) |
@@ -57,7 +58,7 @@ Felder eines Ereignisses: `id`, `detector`, `active`, `start`, `end`, `last_seen
 
 | Methode und Pfad | Beschreibung |
 |---|---|
-| `GET /api/history?range=hour\|day\|week&end=<ts>&kind=max\|mean` | Heatmap; `rows` Zeilen à `bucket_s` (60/120/900 s), älteste zuerst; `data` = Base64 von uint8 (`rows × axis.num_bins`), Pegel = q/2 − 127,5, 0 = keine Daten; `events` (höchstens 2000, die längsten) und `events_total` |
+| `GET /api/history?range=hour\|day\|week&end=<ts>&kind=max\|mean&band=2g4\|5g` | Heatmap; `rows` Zeilen à `bucket_s` (60/120/900 s), älteste zuerst; `data` = Base64 von uint8 (`rows × axis.num_bins`), Pegel = q/2 − 127,5, 0 = keine Daten; `events` (höchstens 2000, die längsten) und `events_total` |
 | `GET /api/stats/hourly?days=30` | `{"hours": [24], "weekday_hours": [7][24], "total"}` – Ortszeit Europe/Berlin, Montag = 0 |
 | `GET /api/storage` | Datenbankgröße, Anzahl Ereignisse und Minuten, Aufbewahrung, Rohdaten‑Puffer |
 | `GET /api/raw.txt` | Rohdaten‑Ringpuffer im Format von hackrf_sweep (404, wenn ausgeschaltet) |
@@ -78,7 +79,7 @@ Felder eines Ereignisses: `id`, `detector`, `active`, `start`, `end`, `last_seen
 
 Nach dem Verbinden schickt der Server:
 
-1. JSON `hello`: `version`, `display`, `source_type`, `interferer`, `monitor`,
+1. JSON `hello`: `version`, `display`, `source_type`, `interferer`, `monitor`, `band`, `bands`,
    `active_events`, `axis`, `waterfall` (`rows`, `row_s`, `minutes`), `status`
 2. Binär: Wasserfallverlauf (Art 3)
 3. Binär: aktuelle Grundlinie (Art 4), falls vorhanden

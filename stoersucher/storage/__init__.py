@@ -227,8 +227,11 @@ class StorageService:
             matrix[dt.weekday()][dt.hour] += 1
         return {"days": days, "total": len(starts), "hours": hours, "weekday_hours": matrix}
 
-    async def history(self, range_name: str, end: float | None, kind: str = "max") -> dict:
-        """Heatmap Frequenz × Zeit. Zeilen chronologisch (älteste zuerst), Werte uint8 base64."""
+    async def history(self, range_name: str, end: float | None, kind: str = "max",
+                      f_range_mhz: tuple[float, float] | None = None) -> dict:
+        """Heatmap Frequenz × Zeit. Zeilen chronologisch (älteste zuerst), Werte uint8 base64.
+
+        ``f_range_mhz`` wählt ein Band: nur Minuten, deren Raster diesen Bereich überlappt."""
         assert self.db is not None
         span, bucket = HISTORY_RANGES[range_name]
         now = time.time()
@@ -245,7 +248,10 @@ class StorageService:
         seen = {r.minute for r in rows}
         rows += [r for r in extra if r.minute not in seen and start // 60 <= r.minute < end // 60 + 1]
         rows.sort(key=lambda r: r.minute)
-        events_total, events = await asyncio.to_thread(self.db.events_overlapping, start, end)
+        f_lo, f_hi = (f_range_mhz[0] * 1e6, f_range_mhz[1] * 1e6) if f_range_mhz else (0.0, 1e12)
+        if f_range_mhz:
+            rows = [r for r in rows if r.axis.start_hz < f_hi and r.axis.stop_hz > f_lo]
+        events_total, events = await asyncio.to_thread(self.db.events_overlapping, start, end, 2000, f_lo, f_hi)
         result = {"range": range_name, "start": start, "end": end, "bucket_s": bucket,
                   "rows": int(span // bucket), "kind": kind, "axis": None, "data": "", "skipped_minutes": 0,
                   "minutes": 0, "events": [e.to_dict() for e in events], "events_total": events_total}

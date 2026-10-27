@@ -250,18 +250,19 @@ class Database:
         with self._lock:
             return [r[0] for r in self.conn.execute(f"SELECT start FROM events{where}", args)]
 
-    def events_overlapping(self, t_from: float, t_to: float, limit: int = 2000) -> tuple[int, list[Event]]:
-        """Ereignisse im Zeitraum; bei sehr vielen nur die längsten ``limit`` (plus Gesamtzahl)."""
+    def events_overlapping(self, t_from: float, t_to: float, limit: int = 2000,
+                           f_min_hz: float = 0.0, f_max_hz: float = 1e12) -> tuple[int, list[Event]]:
+        """Ereignisse im Zeitraum (und Frequenzbereich); bei sehr vielen nur die längsten ``limit``."""
+        cond = "start <= ? AND COALESCE(end_ts, last_seen, start) >= ? AND f_high_hz >= ? AND f_low_hz <= ?"
+        args = (t_to, t_from, f_min_hz, f_max_hz)
         with self._lock:
-            total = int(self.conn.execute(
-                "SELECT COUNT(*) FROM events WHERE start <= ? AND COALESCE(end_ts, last_seen, start) >= ?",
-                (t_to, t_from)).fetchone()[0])
+            total = int(self.conn.execute(f"SELECT COUNT(*) FROM events WHERE {cond}", args).fetchone()[0])
             rows = self.conn.execute(
                 "SELECT id, detector, start, end_ts, last_seen, f_low_hz, f_high_hz, peak_db, peak_excess_db, peak_ts, "
                 "mean_excess_db, duty_cycle, threshold_db, lna_gain_db, vga_gain_db, amp_enable, guesses, "
                 "NULL AS snap_axis, NULL AS snap_levels, NULL AS snap_baseline FROM events "
-                "WHERE start <= ? AND COALESCE(end_ts, last_seen, start) >= ? "
-                "ORDER BY (COALESCE(end_ts, last_seen, start) - start) DESC LIMIT ?", (t_to, t_from, limit)).fetchall()
+                f"WHERE {cond} ORDER BY (COALESCE(end_ts, last_seen, start) - start) DESC LIMIT ?",
+                (*args, limit)).fetchall()
         return total, sorted((self._row_to_event(r, snapshot=False) for r in rows), key=lambda e: e.start)
 
     # --- Historie -------------------------------------------------------------------------

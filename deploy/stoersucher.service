@@ -1,7 +1,7 @@
-# systemd-Dienst für den Störsucher 2,4 GHz (Raspberry Pi OS / Debian)
+# systemd-Dienst für den Störsucher 2,4/5 GHz (Raspberry Pi OS / Debian)
 # Installation: deploy/install.sh – oder manuell, siehe README.md „Betrieb als Dienst“.
 [Unit]
-Description=Störsucher 2,4 GHz (HackRF One, nur Empfang)
+Description=Störsucher 2,4/5 GHz (HackRF One, nur Empfang)
 Documentation=file:///opt/stoersucher/README.md
 # time-sync.target: Raspberry Pi ohne Echtzeituhr – erst nach dem Zeitabgleich starten
 # (wirkt mit aktiviertem systemd-time-wait-sync.service, siehe README)
