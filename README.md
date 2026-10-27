@@ -4,7 +4,7 @@ Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑IS
 5‑GHz‑Band** (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als
 Empfänger. Die Bänder sind umschaltbar.
 
-> **Version 1.3.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.4.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
@@ -33,6 +33,9 @@ kalibrierten dBm.
   eigenem Filter und Spalte im CSV‑Export
 - analoges **Funkvideo** (Funkkameras, Babyphones, AV‑Sender) auf 2,4 und 5,8 GHz wird
   als Vermutung erkannt – schon während das Ereignis läuft
+- **Dauerbelegungen:** Sender, die ständig aktiv sind (z. B. eine immer eingeschaltete
+  Funkkamera) und deshalb in der Grundlinie stecken, werden trotzdem gefunden –
+  ebenfalls mit „nicht EU“ und „Funkvideo?“
 
 **Dauerüberwachung (Stufe 2)**
 - Grundlinie je Frequenz mit Lernphase, wird gespeichert und nach Neustart weiterverwendet
@@ -257,12 +260,23 @@ Einordnung: Dauerträger ≈ 100 %, Mikrowelle ≈ 50–90 %, WLAN‑Verkehr mei
   ≥ 70 %). WLAN auf denselben Frequenzen sendet in Bursts und wird so nicht verwechselt.
   Die Details nennen Kanal, Tastgrad und Sicherheit der Vermutung.
 
+**Dauerbelegungen:** Ein Sender, der ständig aktiv ist und schon während der Lernphase
+lief (z. B. eine immer eingeschaltete Funkkamera), wird Teil der Grundlinie und erzeugt
+deshalb kein Ereignis. Solche Sender sucht die Software in der Grundlinie selbst: Alle
+10 s wird die Grundlinie mit ihrem lokalen Rauschboden verglichen. Bereiche, die mehr als
+6 dB (einstellbar) darüber liegen, erscheinen im Reiter *Ereignisse* im Kasten
+**„Dauerbelegungen“**: Mitte, Breite, Erhebung über dem Boden, Kanäle, seit wann und ob
+noch aktiv, dazu „nicht EU“ und „Funkvideo?“. Ein Klick zeigt den Bereich im
+Live‑Spektrum, wo Dauerbelegungen violett hinterlegt sind (Schalter „Dauerbelegung“).
+Eine neue Dauerbelegung meldet die Oberfläche sofort. Bekannte bleiben über Neustarts
+erhalten und werden nicht erneut gemeldet. Ungestörte Bereiche liegen typisch unter 5 dB,
+Dauersender 25–40 dB über dem Boden. Normaler WLAN‑Verkehr hebt die Grundlinie nicht an,
+eine eigene, dauerhaft stark genutzte WLAN‑Verbindung kann aber als Dauerbelegung
+erscheinen – dafür gibt es die Ausschlussbereiche.
+
 **Grenzen:** Die Pegel sind relativ. Die Software zeigt, *wo* gesendet wird, nicht ob ein
-Gerät zu *stark* sendet. Ein Sender, der schon während der Lernphase dauerhaft lief (z. B.
-eine ständig eingeschaltete Funkkamera), wird Teil der Grundlinie und erzeugt kein
-Ereignis. Solche Dauersender erkennt man im Live‑Spektrum (auch an der grünen Grundlinie)
-und mit dem Raster „Funkvideo“. Wer einen Störer vermutet, kann ihn bei der
-Bundesnetzagentur (Funkstörungsannahme) melden.
+Gerät zu *stark* sendet. Wer einen Störer vermutet, kann ihn bei der Bundesnetzagentur
+(Funkstörungsannahme) melden.
 
 **Verlauf:**
 

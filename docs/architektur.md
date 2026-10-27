@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: Version 1.3.0.
+Stand: Version 1.4.0.
 
 ## Überblick
 
@@ -39,6 +39,7 @@ Stand: Version 1.3.0.
 | `sources/simulator.py` | simulierte Sweeps |
 | `sources/replay.py` | Aufzeichnungen abspielen |
 | `baseline.py` | Grundlinie je Bin mit Lernphase, Speichern/Laden |
+| `occupancy.py` | Dauerbelegungen: lokaler Rauschboden, erhöhte Bereiche der Grundlinie, Verfolgung |
 | `monitor.py` | Überwachung: Grundlinie, Detektoren, Klassifizierer, Ausschlüsse, Ereignisliste |
 | `detectors/base.py` | Plugin‑Schnittstellen `Detector`, `Classifier`, Datentyp `Event`, Registry |
 | `detectors/threshold.py` | Schwellwert‑Detektor (Stufe 2) |
@@ -125,9 +126,12 @@ bekommt zusätzlich alle Ereignis‑Änderungen.
   aus einer *neueren* Version wird abgelehnt, statt sie zu beschädigen.
 
 Tabellen: `events` (eine Zeile je Ereignis, Schnappschuss als uint8‑Blöcke wie die
-Historie; Einträge aus 0.4/0.5 im float16‑Format werden an der Länge erkannt) und
+Historie; Einträge aus 0.4/0.5 im float16‑Format werden an der Länge erkannt),
 `history` (eine Zeile je Minute: Raster, Anzahl Sweeps, Maximum und Mittelwert als
-uint8‑Blöcke mit q = (dB + 127,5)·2, 0 = keine Daten).
+uint8‑Blöcke mit q = (dB + 127,5)·2, 0 = keine Daten) und – ab Schema 2 (1.4.0) –
+`occupancies` (eine Zeile je Dauerbelegung: Frequenzbereich, erstmals/zuletzt gesehen,
+maximale/mittlere Erhebung, aktiv). Beim Öffnen werden alle Dauerbelegungen auf „nicht
+aktiv“ gesetzt; sie werden aktiv, sobald die Überwachung sie wieder findet.
 
 ## Erweiterungspunkt 1: Quelle
 
@@ -236,6 +240,31 @@ Danach in `detectors/__init__.py` importieren und in der Konfiguration
 
 Ausschlussbereiche (`[monitor] exclusions`) werden als Maske an die Detektoren übergeben.
 Dort wird nichts gemeldet, die Grundlinie lernt aber weiter.
+
+## Dauerbelegungen
+
+Ein Ereignis entsteht nur, wenn der Pegel die Grundlinie übersteigt. Ein Sender, der
+ständig aktiv ist und schon in der Lernphase lief, steckt in der Grundlinie und bleibt
+für den Detektor unsichtbar. `occupancy.py` sucht solche Sender in der Grundlinie selbst:
+
+1. **Lokaler Rauschboden:** 15‑%‑Perzentil der Grundlinie in einem gleitenden Fenster von
+   50 MHz (an den Rändern gespiegelt). Die Welligkeit des HackRF über die 20‑MHz‑Abschnitte
+   folgt dem Boden; breite Belegungen (Mikrowelle ~30 MHz) heben ihn nicht an.
+2. **Erhebung** = Grundlinie − Boden; Bins über `occupancy_threshold_db` (6 dB) werden zu
+   Bereichen zusammengefasst (Lücken bis 1 Bin), Ausschlussbereiche übersprungen.
+   Gemessen: ungestörte Grundlinien unter 5 dB, Dauersender 25–40 dB.
+3. **Verfolgung** (`OccupancyTracker`) nach jeder Neuberechnung der Grundlinie (alle 10 s,
+   nur nach der Lernphase): bekannte Bereiche mit 2 dB Hysterese, Ende erst nach 3
+   Durchläufen ohne Befund. Änderungen: `new`, `resumed` (bekannte Belegung taucht wieder
+   auf – gleiche Nummer, „seit“ bleibt, kein Hinweis), `updated`, `ended`.
+4. **Einordnung** wie bei Ereignissen: `non_eu_label`, Funkvideo über
+   `detectors.funkvideo.match_video_channel` (gleiche Regel für Lage und Breite; das
+   Tastverhältnis entfällt, weil eine erhöhte Grundlinie ohnehin dauerhaftes Senden
+   bedeutet), überlappende Kanäle.
+
+Die Engine lädt beim Start die bekannten Dauerbelegungen der Aufbewahrungsdauer aus der
+Datenbank und übergibt sie mit der höchsten Nummer an die Überwachung. Beim Bandwechsel,
+beim Neulernen und beim Beenden werden aktive Belegungen beendet und bleiben bekannt.
 
 ## Zuteilung (nicht EU)
 

@@ -6,6 +6,34 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.4.0] – 2026-10-27
+
+### Hinzugefügt
+- **Dauerbelegungen:** Sender, die ständig aktiv sind und deshalb in die Grundlinie
+  eingelernt wurden (z. B. dauerhaft eingeschaltete Funkkamera), werden in der
+  Grundlinie selbst gefunden: Vergleich mit dem lokalen Rauschboden (15-%-Perzentil im
+  gleitenden 50-MHz-Fenster), Bereiche mehr als 6 dB darüber, Hysterese und Ende erst nach
+  drei Durchläufen ohne Befund. Einordnung wie bei Ereignissen („nicht EU“,
+  „Funkvideo?“, Kanäle).
+- Kasten „Dauerbelegungen“ im Reiter Ereignisse (aktive und in den letzten 7 Tagen
+  beendete; Klick zeigt den Bereich im Live-Spektrum), violette Hinterlegung im
+  Live-Spektrum (Schalter „Dauerbelegung“), Anzahl im Statusbereich, Hinweis bei einer
+  neuen Dauerbelegung.
+- Speicherung in der neuen Tabelle `occupancies` (Datenbank-Schema 2, automatische
+  Migration); bekannte Dauerbelegungen bleiben über Neustarts erhalten (Nummer, „seit“)
+  und werden nicht erneut gemeldet.
+- `GET /api/occupancy`, WebSocket-Nachricht `occupancy`, `occupancies` in `hello`,
+  `monitoring.active_occupancies` im Status.
+- Einstellungen `monitor.occupancy_enabled`, `occupancy_threshold_db`,
+  `occupancy_min_width_mhz`.
+- Tests: lokaler Rauschboden, Bereiche, Simulator mit Dauerträger (2488 MHz, nicht EU) und
+  Funkkamera (5800 MHz) schon in der Lernphase, keine Fehlbefunde ohne Störer,
+  Hysterese/Wiederaufnahme, Hinweis nur einmal, Migration, API (insgesamt 214 Tests).
+
+### Geändert
+- Funkvideo-Regel (Lage und Breite) als gemeinsame Funktion `match_video_channel` für
+  Ereignisse und Dauerbelegungen.
+
 ## [1.3.0] – 2026-10-27
 
 Schwerpunkt: nicht zugelassene Geräte aufspüren.
@@ -302,6 +330,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.4.0]: ./
 [1.3.0]: ./
 [1.2.0]: ./
 [1.1.1]: ./

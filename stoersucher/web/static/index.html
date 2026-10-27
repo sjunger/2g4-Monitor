@@ -153,6 +153,9 @@ legend { font-weight: 600; padding: 0 6px; }
   color: #b45309; background: color-mix(in srgb, #f59e0b 18%, transparent); border: 1px solid color-mix(in srgb, #f59e0b 55%, transparent); }
 :root[data-theme="dark"] .tag-noneu { color: #fbbf24; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .tag-noneu { color: #fbbf24; } }
+.occ-box { margin: 4px 0 14px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--marker) 45%, var(--border)); border-radius: 8px; background: color-mix(in srgb, var(--marker) 5%, transparent); }
+.occ-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+table.events tr.ended td { color: var(--muted); }
 .tag-guess { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 17px;
   color: var(--marker); background: color-mix(in srgb, var(--marker) 14%, transparent); border: 1px solid color-mix(in srgb, var(--marker) 50%, transparent); }
 .badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: var(--err); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
@@ -290,6 +293,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
         <label class="toggle" style="color:var(--avg)"><input type="checkbox" data-show="avg"><i class="sw"></i>Mittel</label>
         <label class="toggle" style="color:var(--max)"><input type="checkbox" data-show="max"><i class="sw"></i>Max-Hold</label>
         <label class="toggle" style="color:var(--base)" title="Grundlinie und Schwelle"><input type="checkbox" data-show="base"><i class="sw"></i>Grundlinie</label>
+        <label class="toggle" style="color:var(--marker)" title="Dauerbelegungen hinterlegen"><input type="checkbox" data-show="occ"><i class="sw"></i>Dauerbelegung</label>
         <button class="btn" id="maxhold-reset" title="Max-Hold zurücksetzen">↺ Max</button>
       </div>
       <div class="group" id="grid-toggles"><span class="lbl">Raster</span></div>
@@ -346,6 +350,19 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
       </div>
     </div>
     <div class="learnbar" id="learnbar" style="display:none"><i></i></div>
+    <div class="occ-box" id="occ-box">
+      <div class="occ-head">
+        <b>Dauerbelegungen</b>
+        <span class="lbl" id="occ-note">Sender, die ständig aktiv sind und deshalb in der Grundlinie stecken (lösen keine Ereignisse aus).</span>
+      </div>
+      <div class="table-wrap" style="max-height:32vh">
+        <table class="events" id="occ-table">
+          <thead><tr><th>Mitte (MHz)</th><th>Breite</th><th>über Boden</th><th class="hide-sm">Kanäle</th><th>seit</th><th>zuletzt</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div class="empty" id="occ-empty">Keine Dauerbelegungen im aktuellen Band.</div>
+      </div>
+    </div>
     <div class="toolbar" id="ev-filter">
       <div class="group">
         <span class="lbl">Zeitraum</span>
@@ -643,7 +660,7 @@ const COOKIE = 'stoersucher_ui';
 const COOKIE_MAX_AGE = 7 * 24 * 3600; // 7 Tage
 const DEFAULT_UI = {
   tab: 'live', theme: 'auto',
-  show: { cur: true, avg: true, max: true, base: true },
+  show: { cur: true, avg: true, max: true, base: true, occ: true },
   grids: { wifi: true, bluetooth: false, zigbee: false, qo100: false, reg24: true, video24: false, wifi5: true, reg5: true, video58: false },
   zoom: null, yMin: -100, yMax: -20, wfAuto: true, wfMin: -90, wfMax: -40,
   evf: { band: 'all', period: '86400', fmin: '', fmax: '', mindur: '', minpeak: '', noneu: false },
@@ -721,7 +738,7 @@ function showTab(name) {
   for (const b of $$('nav.tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
   for (const s of $$('section.tab')) s.classList.toggle('active', s.id === 'tab-' + name);
   if (name === 'settings') { $('#settings-msg').textContent = ''; loadSettings(); }
-  if (name === 'events') { loadEventList(true); if (detailEvent) requestAnimationFrame(drawSnapshot); }
+  if (name === 'events') { loadOccupancy(); loadEventList(true); if (detailEvent) requestAnimationFrame(drawSnapshot); }
   if (name === 'history') { loadHistory(); loadHourly(); }
   dirtySpec = dirtyWf = true;
   saveUi();
@@ -833,6 +850,8 @@ function onJson(m) {
       if (m.bands) bands = Object.fromEntries(m.bands.map(b => [b.id, b]));
       setBand(m.band);
       for (const ev of m.active_events || []) events.set(ev.id, ev);
+      occMap.clear(); for (const o of m.occupancies || []) occMap.set(o.id, o);
+      if (ui.tab === 'events') loadOccupancy();
       if (ui.tab === 'events') loadEventList(true);
       if (m.axis) setAxis(m.axis, m.waterfall);
       setInterfererUi(m.interferer);
@@ -853,6 +872,15 @@ function onJson(m) {
     case 'reset':
       cur = avg = maxHold = null; dirtySpec = true;
       break;
+    case 'occupancy': {
+      const o = m.item;
+      if (m.action === 'ended') occMap.delete(o.id); else occMap.set(o.id, o);
+      const i = occList.findIndex(x => x.id === o.id);
+      if (i >= 0) occList[i] = o; else if (m.action !== 'updated') occList.unshift(o);
+      if (m.action !== 'updated') scheduleOccReload();
+      renderOccupancy(); dirtySpec = true;
+      break;
+    }
     case 'event': {
       const ev = m.event;
       if (m.action === 'merged' || m.action === 'ended') events.delete(ev.id); else events.set(ev.id, ev);
@@ -902,6 +930,8 @@ function renderMonitor(mon) {
   else if (mon.learning) { txt = 'lernt'; cls = 'warn'; }
   else if (mon.active) { txt = nAct ? `aktiv · ${nAct} Ereignis${nAct > 1 ? 'se' : ''}` : 'aktiv'; cls = nAct ? 'err' : 'ok'; }
   else { txt = 'wartet auf Daten'; cls = 'warn'; }
+  const nOcc = mon.active_occupancies || 0;
+  if (mon.enabled && nOcc) txt += ` · ${nOcc} Dauerbelegung${nOcc > 1 ? 'en' : ''}`;
   $('#st-mon').textContent = txt;
   $('#st-mon-dot').className = 'dot ' + cls;
   const learn = mon.learning == null ? '–' : mon.learning
@@ -1141,6 +1171,21 @@ function drawSpectrum() {
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
     ctx.restore();
+  }
+
+  // Dauerbelegungen (violett, unten im Diagramm)
+  if (ui.show.occ) {
+    ctx.save(); ctx.beginPath(); ctx.rect(pl, pt, pw, ph); ctx.clip();
+    for (const o of occMap.values()) {
+      if (o.f_high_mhz < lo || o.f_low_mhz > hi) continue;
+      const x0 = X(o.f_low_mhz), x1 = Math.max(X(o.f_high_mhz), x0 + 2);
+      ctx.fillStyle = C.marker; ctx.globalAlpha = 0.10; ctx.fillRect(x0, pt, x1 - x0, ph);
+      ctx.globalAlpha = 0.9; ctx.fillRect(x0, pb - 4, x1 - x0, 4);
+      ctx.globalAlpha = 1; ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      const tag = (o.non_eu ? ' · nicht EU' : '') + o.guesses.map(g => ' · ' + g.signal_type.replace(/ [\d,]+ GHz$/, '') + '?').join('');
+      ctx.fillText(`Dauer +${nf(o.peak_elev_db, 0)} dB${tag}`, x0 + 2, pb - 6);
+    }
+    ctx.restore(); ctx.font = '11px system-ui, sans-serif';
   }
 
   // Ausschlussbereiche (grau schraffiert) und aktive Ereignisse (rot)
@@ -1770,6 +1815,42 @@ function fmtDur(s) {
   if (s < 3600) return `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
   return `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
 }
+/* ---------------- Dauerbelegungen ---------------- */
+const occMap = new Map();   // aktive Dauerbelegungen (live)
+let occList = [], occTimer = 0;
+async function loadOccupancy() {
+  try {
+    const r = await fetch('/api/occupancy');
+    if (!r.ok) return;
+    const d = await r.json();
+    occList = d.items;
+    $('#occ-note').textContent = `${d.f_min_mhz}–${d.f_max_mhz} MHz · mehr als ${nf(d.threshold_db, 0)} dB über dem lokalen Rauschboden der Grundlinie · aktive und in den letzten 7 Tagen beendete`;
+    renderOccupancy();
+  } catch (e) { /* Server noch nicht bereit */ }
+}
+function scheduleOccReload() {
+  if (ui.tab !== 'events' || occTimer) return;
+  occTimer = setTimeout(() => { occTimer = 0; loadOccupancy(); }, 1500);
+}
+function renderOccupancy() {
+  if (ui.tab !== 'events') return;
+  const tags = o => (o.non_eu ? `<span class="tag-noneu" title="${o.non_eu}">nicht EU</span>` : '') +
+    o.guesses.map(g => `<span class="tag-guess" title="${g.detail} – Vermutung, ${Math.round(g.confidence * 100)} %">${g.signal_type.replace(/ [\d,]+ GHz$/, '')}?</span>`).join('');
+  $('#occ-table tbody').innerHTML = occList.map(o => `<tr data-lo="${o.f_low_mhz}" data-hi="${o.f_high_mhz}" class="${o.active ? 'live' : 'ended'}" title="${o.active ? 'aktiv' : 'beendet'} – Klick: im Live-Spektrum zeigen">
+    <td>${nf(o.f_center_mhz, 3)}${tags(o)}</td><td>${nf(o.bandwidth_mhz, 2)} MHz</td>
+    <td>+${nf(o.peak_elev_db, 1)} dB</td><td class="hide-sm">${o.channels.slice(0, 4).join(', ') || '–'}</td>
+    <td>${fmtDateTime.format(new Date(o.first_seen * 1000))}</td>
+    <td>${o.active ? 'aktiv' : fmtDateTime.format(new Date(o.last_seen * 1000))}</td></tr>`).join('');
+  $('#occ-empty').style.display = occList.length ? 'none' : 'block';
+}
+$('#occ-table tbody').onclick = e => {
+  const tr = e.target.closest('tr'); if (!tr) return;
+  const lo = Number(tr.dataset.lo), hi = Number(tr.dataset.hi), pad = Math.max(3, hi - lo);
+  marker = (lo + hi) / 2;
+  showTab('live');
+  setZoom(lo - pad, hi + pad);
+};
+
 function renderEvents() {
   if (ui.tab !== 'events') return;
   const list = evList;

@@ -24,7 +24,7 @@ curl -H "Authorization: Bearer $TOKEN" http://raspberrypi.local:8240/api/status
 | Methode und Pfad | Beschreibung |
 |---|---|
 | `GET /api/version` | `{"name", "version"}` |
-| `GET /api/status` | Quelle (Zustand, Sweeps/s, Verstärkung, Zähler), Überwachung (Lernphase, laufende Ereignisse), Laufzeit, Clients, `service_managed` |
+| `GET /api/status` | Quelle (Zustand, Sweeps/s, Verstärkung, Zähler), Überwachung (Lernphase, laufende Ereignisse), Laufzeit, Clients, `service_managed`; `monitoring.active_occupancies` = Anzahl aktiver Dauerbelegungen |
 | `GET /api/config` | Konfiguration; Hashes ersetzt durch `password_set` / `api_token_set` |
 | `PUT /api/config` | Änderungen `{"abschnitt": {"schlüssel": wert}}`; Antwort `{"ok", "notes", "config"}` oder `400 {"error"}` |
 | `GET /api/channelplans` | Kanalraster mit Kanälen (`label`, `f_low_mhz`, `f_high_mhz`, `f_center_mhz`, `highlight`, `note`, `style` – `"extended"` = nicht EU –, `lane`) |
@@ -63,6 +63,7 @@ Felder eines Ereignisses: `id`, `detector`, `active`, `start`, `end`, `last_seen
 | `GET /api/history?range=hour\|day\|week&end=<ts>&kind=max\|mean&band=2g4\|5g` | Heatmap; `rows` Zeilen à `bucket_s` (60/120/900 s), älteste zuerst; `data` = Base64 von uint8 (`rows × axis.num_bins`), Pegel = q/2 − 127,5, 0 = keine Daten; `events` (höchstens 2000, die längsten) und `events_total` |
 | `GET /api/stats/hourly?days=30` | `{"hours": [24], "weekday_hours": [7][24], "total"}` – Ortszeit Europe/Berlin, Montag = 0 |
 | `GET /api/storage` | Datenbankgröße, Anzahl Ereignisse und Minuten, Aufbewahrung, Rohdaten‑Puffer |
+| `GET /api/occupancy?band=2g4\|5g&days=7` | Dauerbelegungen des Bands (Standard: aktuelles) → `{"band", "f_min_mhz", "f_max_mhz", "threshold_db", "items": […]}`; aktive zuerst, dazu in den letzten `days` Tagen beendete. Felder: `id`, `active`, `f_low_mhz`, `f_high_mhz`, `f_center_mhz`, `bandwidth_mhz`, `peak_elev_db`, `mean_elev_db` (dB über dem lokalen Rauschboden), `first_seen`, `last_seen`, `non_eu`, `guesses`, `channels` |
 | `GET /api/raw.txt` | Rohdaten‑Ringpuffer im Format von hackrf_sweep (404, wenn ausgeschaltet) |
 
 ## Zugangsschutz
@@ -82,7 +83,7 @@ Felder eines Ereignisses: `id`, `detector`, `active`, `start`, `end`, `last_seen
 Nach dem Verbinden schickt der Server:
 
 1. JSON `hello`: `version`, `display`, `source_type`, `interferer`, `monitor`, `band`, `bands`,
-   `active_events`, `axis`, `waterfall` (`rows`, `row_s`, `minutes`), `status`
+   `active_events`, `occupancies` (aktive Dauerbelegungen), `axis`, `waterfall` (`rows`, `row_s`, `minutes`), `status`
 2. Binär: Wasserfallverlauf (Art 3)
 3. Binär: aktuelle Grundlinie (Art 4), falls vorhanden
 
@@ -95,6 +96,7 @@ Danach laufend:
 | JSON `config` | geänderte Anzeige‑/Überwachungseinstellungen |
 | JSON `event` | `{"action": "started"\|"updated"\|"ended"\|"merged", "event": {…}}` |
 | JSON `reset` | Max‑Hold/Mittelwert verwerfen (Empfangsparameter geändert) |
+| JSON `occupancy` | `{"action": "new"\|"resumed"\|"updated"\|"ended", "item": {…}}` – Dauerbelegung (Felder wie `/api/occupancy`) |
 | JSON `notice` | `{"level": "info"\|"warn"\|"err", "text"}` – Hinweis für die Anzeige |
 | Binär Art 1 | Bild: aktueller Sweep, Spitze seit letztem Bild, Mittelwert |
 | Binär Art 2 | neue Wasserfallzeile |

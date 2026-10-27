@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import copy
 import csv
 import io
 import logging
@@ -143,6 +144,30 @@ class StorageService:
         db = self.db
         self._submit(lambda: db.save_history(rows))
         self.last_flush = time.time()
+
+    def on_occupancy(self, kind: str, occ) -> None:
+        """Dauerbelegung speichern (neu/übernommen/beendet sofort, laufende höchstens je Minute)."""
+        db = self.db
+        if db is None:
+            return
+        key = -occ.id  # eigener Schlüsselraum neben den Ereignisnummern
+        if kind == "updated" and time.monotonic() - self._touched.get(key, 0) < TOUCH_INTERVAL_S:
+            return
+        self._touched[key] = time.monotonic()
+        snapshot = copy.copy(occ)   # Stand zum Zeitpunkt des Aufrufs speichern
+        self._submit(lambda: db.save_occupancy(snapshot))
+        if kind == "ended":
+            self._touched.pop(key, None)
+
+    async def load_occupancies(self, since: float = 0.0, f_range_mhz: tuple[float, float] | None = None) -> list:
+        assert self.db is not None
+        await self.sync()
+        lo, hi = (f_range_mhz[0] * 1e6, f_range_mhz[1] * 1e6) if f_range_mhz else (0.0, 1e12)
+        return await asyncio.to_thread(self.db.load_occupancies, since, lo, hi)
+
+    async def max_occupancy_id(self) -> int:
+        assert self.db is not None
+        return await asyncio.to_thread(self.db.max_occupancy_id)
 
     def on_event(self, kind: str, ev: Event) -> None:
         db = self.db

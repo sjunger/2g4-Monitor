@@ -22,7 +22,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any, Iterable
 
 import numpy as np
 
@@ -30,9 +30,12 @@ from ..bands import non_eu_sql
 from ..detectors import Event, Guess
 from ..model import FrequencyAxis
 
+if TYPE_CHECKING:
+    from ..occupancy import Occupancy
+
 log = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # Migrationen: Zielversion -> SQL-Anweisungen. Neue Versionen nur anhängen, nie ändern.
 MIGRATIONS: dict[int, list[str]] = {
@@ -59,6 +62,19 @@ MIGRATIONS: dict[int, list[str]] = {
             sweeps INTEGER NOT NULL,
             max_q BLOB NOT NULL, mean_q BLOB NOT NULL
         )""",
+    ],
+    # 1.4.0: Dauerbelegungen (in der Grundlinie steckende Dauersender)
+    2: [
+        """CREATE TABLE IF NOT EXISTS occupancies (
+            id INTEGER PRIMARY KEY,
+            f_low_hz REAL NOT NULL,
+            f_high_hz REAL NOT NULL,
+            first_seen REAL NOT NULL,
+            last_seen REAL NOT NULL,
+            peak_elev_db REAL, mean_elev_db REAL,
+            active INTEGER NOT NULL DEFAULT 0
+        )""",
+        """CREATE INDEX IF NOT EXISTS idx_occupancies_last_seen ON occupancies(last_seen)""",
     ],
 }
 
@@ -140,6 +156,8 @@ class Database:
         cur = self.conn.execute("UPDATE events SET end_ts = COALESCE(last_seen, start) WHERE end_ts IS NULL")
         if cur.rowcount:
             log.info("Offene Ereignisse nach Neustart geschlossen", extra={"anzahl": cur.rowcount})
+        # Dauerbelegungen sind nach einem Neustart erst wieder aktiv, wenn sie erneut gefunden werden
+        self.conn.execute("UPDATE occupancies SET active = 0 WHERE active = 1")
 
     def close(self) -> None:
         with self._lock:
@@ -294,6 +312,32 @@ class Database:
                                   dequantize(np.frombuffer(r["mean_q"], dtype=np.uint8))))
         return out
 
+    # --- Dauerbelegungen ----------------------------------------------------------------------
+
+    def save_occupancy(self, o: "Occupancy") -> None:
+        with self._lock:
+            self.conn.execute(
+                "INSERT INTO occupancies (id, f_low_hz, f_high_hz, first_seen, last_seen, peak_elev_db, "
+                "mean_elev_db, active) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
+                "f_low_hz = excluded.f_low_hz, f_high_hz = excluded.f_high_hz, first_seen = excluded.first_seen, "
+                "last_seen = excluded.last_seen, peak_elev_db = excluded.peak_elev_db, "
+                "mean_elev_db = excluded.mean_elev_db, active = excluded.active",
+                (o.id, o.f_low_hz, o.f_high_hz, o.first_seen, o.last_seen, o.peak_elev_db, o.mean_elev_db,
+                 int(o.active)))
+
+    def load_occupancies(self, since: float = 0.0, f_min_hz: float = 0.0, f_max_hz: float = 1e12) -> list["Occupancy"]:
+        from ..occupancy import Occupancy
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM occupancies WHERE last_seen >= ? AND f_high_hz >= ? AND f_low_hz <= ? "
+                "ORDER BY active DESC, last_seen DESC", (since, f_min_hz, f_max_hz)).fetchall()
+        return [Occupancy(r["f_low_hz"], r["f_high_hz"], r["first_seen"], r["last_seen"], r["peak_elev_db"] or 0.0,
+                          r["mean_elev_db"] or 0.0, bool(r["active"]), r["id"]) for r in rows]
+
+    def max_occupancy_id(self) -> int:
+        with self._lock:
+            return int(self.conn.execute("SELECT COALESCE(MAX(id), 0) FROM occupancies").fetchone()[0])
+
     # --- Aufbewahrung und Statistik ---------------------------------------------------------
 
     def cleanup(self, retention_days: float, now: float | None = None, max_events: int = 0) -> dict:
@@ -306,6 +350,7 @@ class Database:
                     "DELETE FROM events WHERE end_ts IS NOT NULL AND id IN (SELECT id FROM events ORDER BY start DESC "
                     "LIMIT -1 OFFSET ?)", (int(max_events),)).rowcount
             hi = self.conn.execute("DELETE FROM history WHERE minute < ?", (int(cutoff // 60),)).rowcount
+            self.conn.execute("DELETE FROM occupancies WHERE active = 0 AND last_seen < ?", (cutoff,))
             if ev or hi:
                 self.conn.execute("PRAGMA incremental_vacuum")
                 self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")

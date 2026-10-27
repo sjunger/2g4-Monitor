@@ -53,6 +53,9 @@ detect_interval_s = 0.5
 smoothing_s = 2.0
 detectors = ["schwelle"]
 classifiers = ["funkvideo"]
+occupancy_enabled = true
+occupancy_threshold_db = 6.0
+occupancy_min_width_mhz = 0.0
 exclusions = []
 
 [web]

@@ -18,6 +18,7 @@ REST-API:
     GET  /api/history        Heatmap: range (hour|day|week), end (Unix-Zeit), kind (max|mean), band (2g4|5g)
     GET  /api/stats/hourly   Ereignisse je Tagesstunde: days, Filter wie /api/events
     GET  /api/storage        Datenbank-Statistik
+    GET  /api/occupancy      Dauerbelegungen: band (2g4|5g, Standard: aktuelles Band), days (Standard 7)
     GET  /api/raw.txt        Rohdaten-Ringpuffer im Format von hackrf_sweep
 WebSocket:
     GET  /ws                 Live-Daten (JSON-Text und Binärrahmen, siehe engine.py)
@@ -241,6 +242,27 @@ async def api_history(request: web.Request) -> web.Response:
     return web.json_response(await engine.storage.history(range_name, end_ts, kind, f_range))
 
 
+async def api_occupancy(request: web.Request) -> web.Response:
+    """Dauerbelegungen: aktive (aktuelle Werte) und in den letzten ``days`` Tagen beendete."""
+    engine = request.app[ENGINE_KEY]
+    band = request.query.get("band", "") or engine.cfg["sweep"]["band"]
+    f_range = band_range(band)
+    if f_range is None:
+        if request.query.get("band"):
+            return web.json_response({"error": f"Unbekanntes Band: {band}"}, status=400)
+        s = engine.cfg["sweep"]
+        f_range = (s["freq_min_mhz"], s["freq_max_mhz"])
+    days = _int_param(request, "days", 7, 1, 3650)
+    stored = await engine.storage.load_occupancies(time.time() - days * 86400, f_range)
+    lo, hi = f_range[0] * 1e6, f_range[1] * 1e6
+    live = {o.id: o for o in engine.monitor.occupancies() if o.overlaps(lo, hi)}
+    items = [live.pop(o.id).to_dict() if o.id in live else o.to_dict() for o in stored]
+    items = [o.to_dict() for o in live.values()] + items   # noch nicht gespeicherte aktive zuerst
+    items.sort(key=lambda d: (not d["active"], -d["last_seen"]))
+    return web.json_response({"band": band, "f_min_mhz": f_range[0], "f_max_mhz": f_range[1],
+                              "threshold_db": engine.cfg["monitor"]["occupancy_threshold_db"], "items": items})
+
+
 async def api_bands(request: web.Request) -> web.Response:
     return web.json_response([b.to_dict() for b in BANDS.values()])
 
@@ -324,6 +346,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_put("/api/config", api_config_put)
     app.router.add_get("/api/channelplans", api_channelplans)
     app.router.add_get("/api/bands", api_bands)
+    app.router.add_get("/api/occupancy", api_occupancy)
     app.router.add_post("/api/simulator", api_simulator)
     app.router.add_get("/api/events", api_events)
     app.router.add_get("/api/events.csv", api_events_csv)

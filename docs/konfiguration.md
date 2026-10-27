@@ -88,7 +88,10 @@ in dieser Datei.
 | `smoothing_s` | `2.0` | Glättungsfenster (gleitender Mittelwert vor dem Schwellwertvergleich) |
 | `detectors` | `["schwelle"]` | aktive Detektoren (Plugins) |
 | `classifiers` | `["funkvideo"]` | aktive Klassifizierer (Plugins); `funkvideo` erkennt analoges Funkvideo 2,4/5,8 GHz |
-| `exclusions` | `[]` | Ausschlussbereiche, siehe unten |
+| `occupancy_enabled` | `true` | Dauerbelegungen (in der Grundlinie steckende Dauersender) suchen |
+| `occupancy_threshold_db` | `6.0` | Erhebung der Grundlinie über dem lokalen Rauschboden, ab der ein Bereich als dauerhaft belegt gilt (3–60) |
+| `occupancy_min_width_mhz` | `0.0` | Mindestbreite einer Dauerbelegung (0 = ein einzelner Bin genügt) |
+| `exclusions` | `[]` | Ausschlussbereiche, siehe unten (gelten auch für Dauerbelegungen) |
 
 Ausschlussbereiche, z. B. für das eigene WLAN auf Kanal 6:
 

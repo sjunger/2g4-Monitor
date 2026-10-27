@@ -95,6 +95,10 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         # aktive Detektoren und Klassifizierer (Plugin-Namen)
         "detectors": ["schwelle"],
         "classifiers": ["funkvideo"],
+        # Dauerbelegungen: Grundlinie > lokaler Rauschboden + Schwelle (dB), Mindestbreite (MHz; 0 = 1 Bin)
+        "occupancy_enabled": True,
+        "occupancy_threshold_db": 6.0,
+        "occupancy_min_width_mhz": 0.0,
         # Ausschlussbereiche, z. B. { f_low_mhz = 2427.0, f_high_mhz = 2447.0, label = "Eigenes WLAN" }
         "exclusions": [],
     },
@@ -153,6 +157,8 @@ _RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("monitor", "merge_gap_bins"): (0, 100),
     ("monitor", "detect_interval_s"): (0.1, 10),
     ("monitor", "smoothing_s"): (0.1, 60),
+    ("monitor", "occupancy_threshold_db"): (3, 60),
+    ("monitor", "occupancy_min_width_mhz"): (0, 100),
     ("display", "max_fps"): (1, 30),
     ("display", "calibration_offset_db"): (-100, 100),
     ("display", "waterfall_minutes"): (1, 60),

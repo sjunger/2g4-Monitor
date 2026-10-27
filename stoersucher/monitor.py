@@ -7,6 +7,7 @@ Ereignis-Änderungen meldet er über Rückruffunktionen (Oberfläche; ab 0.4 Spe
 
 from __future__ import annotations
 
+import itertools
 import logging
 import time
 from collections import deque
@@ -20,6 +21,7 @@ from .config import Config
 from .detectors import (Classifier, Detector, DetectorContext, Event, EventUpdate, create_classifier,
                         create_detector)
 from .model import FrequencyAxis, Sweep
+from .occupancy import Occupancy, OccupancyTracker
 
 log = logging.getLogger(__name__)
 
@@ -43,12 +45,18 @@ class Monitor:
     def __init__(self, cfg: Config, gain_key: tuple,
                  on_event: EventCallback | None = None,
                  on_baseline: Callable[[np.ndarray], None] | None = None,
-                 on_notice: Callable[[str, str], None] | None = None):
+                 on_notice: Callable[[str, str], None] | None = None,
+                 on_occupancy: Callable[[str, Occupancy], None] | None = None):
         self.cfg = cfg
         self.gain_key = gain_key
         self.on_event = on_event or (lambda kind, ev: None)
         self.on_baseline = on_baseline or (lambda levels: None)
         self.on_notice = on_notice or (lambda text, level: None)
+        self.on_occupancy = on_occupancy or (lambda kind, occ: None)
+        # Dauerbelegungen: Verfolger je Frequenzraster, bekannte (frühere) Belegungen, Nummernquelle
+        self.occupancy: OccupancyTracker | None = None
+        self.known_occupancies: list[Occupancy] = []
+        self._occ_ids = itertools.count(1)
         self.axis: FrequencyAxis | None = None
         self.baseline: Baseline | None = None
         self.excluded: np.ndarray | None = None
@@ -90,9 +98,65 @@ class Monitor:
         self.detectors = [create_detector(n, self.params) for n in self.params["detectors"]]
         self.classifiers = [create_classifier(n, self.params) for n in self.params["classifiers"]]
 
+    # --- Dauerbelegungen -------------------------------------------------------------
+
+    def set_known_occupancies(self, known: list[Occupancy], max_id: int = 0) -> None:
+        """Früher gespeicherte Dauerbelegungen übergeben (beim Start aus der Datenbank)."""
+        self.known_occupancies = list(known)
+        self._occ_ids = itertools.count(max([max_id, *[k.id for k in known]]) + 1)
+        if self.axis is not None:
+            self._new_occupancy_tracker()
+
+    def _new_occupancy_tracker(self) -> None:
+        self._end_occupancies()
+        if self.axis is None or not self.params["occupancy_enabled"]:
+            self.occupancy = None
+            return
+        p = self.params
+        self.occupancy = OccupancyTracker(self.axis, threshold_db=p["occupancy_threshold_db"],
+                                          min_width_mhz=p["occupancy_min_width_mhz"],
+                                          known=self.known_occupancies, ids=self._occ_ids)
+
+    def _end_occupancies(self) -> None:
+        if self.occupancy is None:
+            return
+        for kind, occ in self.occupancy.end_all():
+            self.on_occupancy(kind, occ)
+        # beendete Belegungen bleiben bekannt (z. B. für den Bandwechsel zurück)
+        known = {k.id: k for k in self.known_occupancies}
+        known.update({k.id: k for k in self.occupancy.known})
+        self.known_occupancies = list(known.values())
+
+    def _update_occupancy(self, now: float) -> None:
+        if self.occupancy is None or self.baseline is None or not self.baseline.ready:
+            return
+        assert self.baseline.levels is not None
+        for kind, occ in self.occupancy.update(self.baseline.levels, now, self.excluded):
+            if kind == "new":
+                d = occ.to_dict()
+                tags = (", nicht EU" if d["non_eu"] else "") + \
+                       "".join(f", {g['signal_type']}?" for g in d["guesses"])
+                text = (f"Neue Dauerbelegung: {d['f_center_mhz']:.1f} MHz, {d['bandwidth_mhz']:.1f} MHz breit, "
+                        f"+{d['peak_elev_db']:.0f} dB über dem Rauschboden{tags}").replace(".", ",")
+                log.info(text)
+                self.on_notice(text, "warn")
+            elif kind in ("resumed", "ended"):
+                log.info("Dauerbelegung %s", "wieder aktiv" if kind == "resumed" else "beendet",
+                         extra={"id": occ.id, "f_mhz": round(occ.f_center_hz / 1e6, 2)})
+            self.on_occupancy(kind, occ)
+
+    def occupancies(self) -> list[Occupancy]:
+        return list(self.occupancy.active) if self.occupancy else []
+
     def apply_config(self, old: dict) -> None:
         """Nach Änderung von ``[monitor]`` aufrufen (``old`` = vorherige Werte)."""
         new = self.params
+        occ_keys = ("occupancy_enabled", "occupancy_threshold_db", "occupancy_min_width_mhz", "exclusions")
+        if any(new[k] != old[k] for k in occ_keys) and self.axis is not None:
+            if new["exclusions"] != old["exclusions"]:
+                self.excluded = exclusion_mask(self.axis, new["exclusions"])
+            self._new_occupancy_tracker()
+            self._update_occupancy(self.baseline.last_ts or time.time() if self.baseline else time.time())
         if new["detectors"] != old["detectors"] or new["classifiers"] != old["classifiers"]:
             self._end_all()
             self._build_plugins()
@@ -131,14 +195,17 @@ class Monitor:
     def _new_axis(self, axis: FrequencyAxis) -> None:
         self._end_all()
         self.save()  # Grundlinie des bisherigen Bands sichern (z. B. beim Bandwechsel)
+        self._end_occupancies()
         self.axis = axis
         self.excluded = exclusion_mask(axis, self.params["exclusions"])
         self.baseline = self._new_baseline(axis)
+        self._new_occupancy_tracker()
         if self.baseline.load(self.baseline_path, self.gain_key) or \
                 self.baseline.load(self.legacy_baseline_path, self.gain_key):
             self.on_notice("Gespeicherte Grundlinie übernommen – Überwachung aktiv.", "info")
             assert self.baseline.levels is not None
             self.on_baseline(self.baseline.levels)
+            self._update_occupancy(time.time())   # Dauerbelegungen sofort aus der gespeicherten Grundlinie
         else:
             self.on_notice(f"Lernphase gestartet ({self.params['learning_minutes']:g} min).", "info")
 
@@ -147,6 +214,7 @@ class Monitor:
         self._end_all()
         if self.axis is not None:
             self.baseline = self._new_baseline(self.axis)
+            self._new_occupancy_tracker()   # nach der neuen Lernphase werden sie wieder gefunden
         text = "Grundlinie wird neu gelernt" + (f": {reason}" if reason else "") + \
                f" (Lernphase {self.params['learning_minutes']:g} min)."
         log.info(text)
@@ -165,12 +233,15 @@ class Monitor:
         busy = np.zeros(sweep.axis.num_bins, dtype=bool)
         for d in self.detectors:
             busy |= d.busy_mask(sweep.axis.num_bins)
-        if self.baseline.add(sweep, busy):
+        updated = self.baseline.add(sweep, busy)
+        if updated:
             assert self.baseline.levels is not None
             self.on_baseline(self.baseline.levels)
         if self.baseline.learned and not was_learned:
             self.on_notice("Lernphase abgeschlossen – Überwachung aktiv.", "info")
             self.save()
+        if updated or (self.baseline.learned and not was_learned):
+            self._update_occupancy(sweep.timestamp)
         if not self.baseline.ready:
             return
         assert self.baseline.levels is not None
@@ -259,6 +330,7 @@ class Monitor:
 
     def stop(self) -> None:
         self._end_all()
+        self._end_occupancies()
         self.save()
 
     def list_events(self, limit: int = 200) -> list[Event]:
@@ -285,5 +357,6 @@ class Monitor:
             "baseline_updated_at": b.updated_at if b else None,
             "active_events": len(self.active),
             "events_total": self.events_total,
+            "active_occupancies": len(self.occupancy.active) if self.occupancy else 0,
             "threshold_db": self.params["threshold_db"],
         }

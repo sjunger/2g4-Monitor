@@ -139,7 +139,8 @@ class Engine:
         self._source_task: asyncio.Task | None = None
         self.monitor = Monitor(cfg, SweepSettings.from_config(cfg["sweep"]).gain_key,
                                on_event=self._on_event, on_baseline=self._on_baseline,
-                               on_notice=lambda text, level: self.notice(text, level))
+                               on_notice=lambda text, level: self.notice(text, level),
+                               on_occupancy=self._on_occupancy)
         self.storage = StorageService(cfg)
         self.sweep_handlers.append(self.storage.on_sweep)
         self.sweep_handlers.append(self.monitor.on_sweep)
@@ -148,6 +149,10 @@ class Engine:
 
     async def start(self) -> None:
         await self.storage.start()
+        # bekannte Dauerbelegungen (Aufbewahrungsdauer) – werden beim Wiederauftauchen übernommen
+        since = time.time() - float(self.cfg["storage"]["retention_days"]) * 86400
+        self.monitor.set_known_occupancies(await self.storage.load_occupancies(since),
+                                           await self.storage.max_occupancy_id())
         self._start_source()
         self._tasks = [
             asyncio.create_task(self._frame_ticker(), name="frame-ticker"),
@@ -284,6 +289,10 @@ class Engine:
             self.notice(f"Ereignis {event.id} außerhalb der EU-Zuteilung: {data['f_center_mhz']:.1f} MHz "
                         f"({data['non_eu']})".replace(".", ",", 1), "warn")
 
+    def _on_occupancy(self, kind: str, occ) -> None:
+        self.storage.on_occupancy(kind, occ)
+        self.broadcast_json({"type": "occupancy", "action": kind, "item": occ.to_dict()})
+
     def _on_baseline(self, levels: np.ndarray) -> None:
         self.broadcast_bytes(pack(KIND_BASELINE, 0, time.time(), len(levels), levels))
 
@@ -340,6 +349,7 @@ class Engine:
             "band": self.cfg["sweep"]["band"],
             "bands": [b.to_dict() for b in BANDS.values()],
             "active_events": [e.to_dict() for e in self.monitor.active.values()],
+            "occupancies": [o.to_dict() for o in self.monitor.occupancies()],
             **{k: v for k, v in self.axis_message().items() if k != "type"},
             "status": self.status(),
         }

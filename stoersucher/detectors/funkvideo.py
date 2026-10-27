@@ -18,29 +18,40 @@ MAX_BW_MHZ = 26.0
 MIN_DUTY = 0.7
 
 
+_CHANNELS: list[tuple[str, float, str]] | None = None
+
+
 def _video_channels() -> list[tuple[str, float, str]]:
-    out = []
-    for plan_id, name in (("video24", "Funkvideo 2,4 GHz"), ("video58", "Funkvideo 5,8 GHz")):
-        for ch in get_plan(plan_id).channels:
-            out.append((ch.label, ch.f_center_mhz, name))
-    return out
+    global _CHANNELS
+    if _CHANNELS is None:
+        _CHANNELS = [(ch.label, ch.f_center_mhz, name)
+                     for plan_id, name in (("video24", "Funkvideo 2,4 GHz"), ("video58", "Funkvideo 5,8 GHz"))
+                     for ch in get_plan(plan_id).channels]
+    return _CHANNELS
+
+
+def match_video_channel(f_center_mhz: float, bandwidth_mhz: float) -> tuple[str, float, str, float] | None:
+    """Passenden Funkvideo-Kanal finden: (Kanal, Mitte MHz, Name, Abstand MHz) oder ``None``.
+
+    Prüft nur Lage und Breite; ob dauerhaft gesendet wird, prüft der Aufrufer
+    (Ereignis: Tastverhältnis; Dauerbelegung: ist es per Definition)."""
+    if not MIN_BW_MHZ <= bandwidth_mhz <= MAX_BW_MHZ:
+        return None
+    label, center, name = min(_video_channels(), key=lambda c: abs(c[1] - f_center_mhz))
+    offset = abs(center - f_center_mhz)
+    return (label, center, name, offset) if offset <= MAX_OFFSET_MHZ else None
 
 
 @register_classifier("funkvideo")
 class FunkvideoClassifier(Classifier):
-    def __init__(self, params: dict):
-        super().__init__(params)
-        self.channels = _video_channels()
-
     def classify(self, event: Event, ctx: DetectorContext) -> Guess | None:
+        if event.duty_cycle < MIN_DUTY:
+            return None
         bw = event.bandwidth_hz / 1e6
-        if event.duty_cycle < MIN_DUTY or not MIN_BW_MHZ <= bw <= MAX_BW_MHZ:
+        match = match_video_channel(event.f_center_hz / 1e6, bw)
+        if match is None:
             return None
-        fc = event.f_center_hz / 1e6
-        label, center, name = min(self.channels, key=lambda c: abs(c[1] - fc))
-        offset = abs(center - fc)
-        if offset > MAX_OFFSET_MHZ:
-            return None
+        label, center, name, offset = match
         confidence = 0.5 + 0.3 * min(1.0, (event.duty_cycle - MIN_DUTY) / (1 - MIN_DUTY)) \
             + 0.15 * (1 - offset / MAX_OFFSET_MHZ)
         detail = f"Kanal {label}, {center:.0f} MHz, Tastgrad {event.duty_cycle:.0%}, {bw:.0f} MHz breit"
