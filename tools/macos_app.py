@@ -3,6 +3,13 @@
 Doppelklick auf das Symbol:
 - startet den Störsucher mit dem HackRF im Hintergrund, falls er noch nicht läuft,
 - öffnet die Oberfläche im Standardbrowser.
+
+Aufbau: Das sichtbare Symbol enthält eine unsichtbare Hilfs-App
+(``Contents/Resources/Störsucher-Dienst.app``, ohne Dock-Symbol), in der der Server läuft.
+Sie wird mit ``open`` gestartet und ist damit für macOS eine eigenständige App. Seit
+macOS 27 werden Prozesse, die ein App-Startskript direkt startet (auch mit ``nohup`` oder
+in eigener Sitzung), beim Ende des Skripts mitbeendet – deshalb dieser Umweg. Es wird
+nichts dauerhaft im System eingerichtet (kein Anmeldeobjekt, kein LaunchAgent).
 Beenden: in der Oberfläche unter *Einstellungen → System → Programm beenden*.
 
 Aufruf (aus dem Projektverzeichnis):
@@ -58,9 +65,13 @@ running() { /usr/bin/curl -s --max-time 1 "${URL}api/version" | /usr/bin/grep -q
 
 if ! running; then
   mkdir -p "$PROJECT/logs"
-  cd "$PROJECT" || exit 1
-  # im Hintergrund, unabhängig von diesem Startskript; Konsole nur Warnungen
-  nohup "$PY" -m stoersucher --config "$CONF" --leise > "$LOG" 2>&1 &
+  # Server in der Hilfs-App starten: eigenständige App, läuft weiter, wenn dieses Skript endet
+  # (direkt gestartete Kindprozesse beendet macOS 27 zusammen mit dem Startskript)
+  DIENST="$(cd "$(dirname "$0")/.." && pwd)/Resources/Störsucher-Dienst.app"
+  if ! /usr/bin/open -g "$DIENST"; then
+    alert "Hilfs-App konnte nicht gestartet werden: $DIENST"
+    exit 1
+  fi
   for _ in $(seq 1 60); do
     running && break
     sleep 0.25
@@ -72,6 +83,31 @@ if ! running; then
 fi
 [ -z "$STOERSUCHER_NO_BROWSER" ] && /usr/bin/open "$URL"
 exit 0
+"""
+
+# Hilfs-App: führt den Server im Vordergrund aus und endet mit ihm (z. B. über ⏻)
+SERVICE = r"""#!/bin/bash
+PROJECT="__PROJECT__"
+cd "$PROJECT" || exit 1
+mkdir -p "$PROJECT/logs"
+exec "$PROJECT/.venv/bin/python" -m stoersucher --config "$PROJECT/stoersucher.toml" --leise \
+  > "$PROJECT/logs/start.log" 2>&1
+"""
+
+SERVICE_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Störsucher-Dienst</string>
+  <key>CFBundleIdentifier</key><string>__BUNDLE_ID__.dienst</string>
+  <key>CFBundleVersion</key><string>__VERSION__</string>
+  <key>CFBundleShortVersionString</key><string>__VERSION__</string>
+  <key>CFBundleExecutable</key><string>stoersucher-dienst</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>LSUIElement</key><true/>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+</dict>
+</plist>
 """
 
 INFO_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
@@ -195,6 +231,14 @@ def build_app(dest_dir: Path) -> Path:
     (app / "Contents" / "Info.plist").write_text(
         INFO_PLIST.replace("__BUNDLE_ID__", BUNDLE_ID).replace("__VERSION__", __version__), encoding="utf-8")
     make_icns(res / "AppIcon.icns")
+    # Hilfs-App für den Server (ohne Dock-Symbol)
+    service = res / "Störsucher-Dienst.app" / "Contents"
+    (service / "MacOS").mkdir(parents=True)
+    script = service / "MacOS" / "stoersucher-dienst"
+    script.write_text(SERVICE.replace("__PROJECT__", str(PROJECT)), encoding="utf-8")
+    script.chmod(0o755)
+    (service / "Info.plist").write_text(
+        SERVICE_PLIST.replace("__BUNDLE_ID__", BUNDLE_ID).replace("__VERSION__", __version__), encoding="utf-8")
     subprocess.run(["touch", str(app)], check=False)  # Finder aktualisiert das Symbol
     return app
 

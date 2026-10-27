@@ -4,7 +4,7 @@ Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑IS
 5‑GHz‑Band** (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als
 Empfänger. Die Bänder sind umschaltbar.
 
-> **Version 1.4.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.4.1** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
@@ -153,7 +153,14 @@ Ein Doppelklick startet dann den Störsucher mit dem HackRF im Hintergrund und �
 Oberfläche im Browser. Läuft er schon, öffnet sich nur die Oberfläche. Das Symbol lässt
 sich auch ins Dock ziehen oder mit `--ziel /Applications` in den Programme‑Ordner legen.
 Es verwendet `stoersucher.toml` im Projektverzeichnis (wird beim ersten Mal für den
-HackRF angelegt). Daten liegen in `data/`, Protokolle in `logs/`. Wird das Projekt
+HackRF angelegt). Der Server läuft in einer unsichtbaren Hilfs‑App („Störsucher‑Dienst“,
+ohne Dock‑Symbol) und endet mit „Programm beenden“ (⏻). Dauerhaft eingerichtet wird dabei
+nichts (kein Anmeldeobjekt, kein Hintergrunddienst).
+
+**Nach einem macOS‑Update (ab macOS 27) startet das Symbol nicht mehr?** Ältere Symbole
+(vor Version 1.4.1) starten den Server als Hintergrundprozess, den macOS 27 zusammen mit
+dem Startskript sofort wieder beendet. Abhilfe: das Symbol einmal neu anlegen –
+`.venv/bin/python tools/macos_app.py`. Daten liegen in `data/`, Protokolle in `logs/`. Wird das Projekt
 verschoben, das Symbol mit demselben Befehl neu anlegen.
 
 ### Weitere Betriebsarten

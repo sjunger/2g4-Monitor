@@ -6,6 +6,17 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.4.1] – 2026-10-27
+
+### Behoben
+- **Start per Doppelklick unter macOS 27:** Das Schreibtischsymbol startete den Server als
+  Hintergrundprozess (`nohup`); macOS 27 beendet solche Kindprozesse zusammen mit dem
+  Startskript, der Server lief nur etwa eine Sekunde. Der Server läuft jetzt in einer
+  unsichtbaren Hilfs-App (`Contents/Resources/Störsucher-Dienst.app`, ohne Dock-Symbol),
+  die per `open` gestartet wird und mit „Programm beenden“ endet. Es wird nichts dauerhaft
+  im System eingerichtet. Bestehende Symbole bitte mit `tools/macos_app.py` neu anlegen.
+- Test für den Aufbau der App (`tests/test_macos_app.py`).
+
 ## [1.4.0] – 2026-10-27
 
 ### Hinzugefügt
@@ -330,6 +341,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.4.1]: ./
 [1.4.0]: ./
 [1.3.0]: ./
 [1.2.0]: ./
