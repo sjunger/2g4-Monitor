@@ -156,11 +156,7 @@ class SweepSource(abc.ABC):
                     self._count_sweep(item)
                     yield item
             finally:
-                pump.cancel()
-                try:
-                    await pump
-                except asyncio.CancelledError:
-                    pass
+                await self._stop_pump(pump, queue)
 
             if self._stop.is_set():
                 break
@@ -189,6 +185,30 @@ class SweepSource(abc.ABC):
         self.status.sweeps_per_second = 0.0
         self._set_state(SourceState.STOPPED, "Angehalten")
 
+    async def _stop_pump(self, pump: asyncio.Task, queue: asyncio.Queue) -> None:
+        """Lese-Aufgabe sicher beenden.
+
+        Ein Abbruch kann verloren gehen (z. B. ``asyncio.wait_for`` unter Python 3.11, wenn
+        gleichzeitig Daten ankommen). Die Aufgabe würde dann ewig in ``queue.put()`` warten,
+        weil niemand mehr liest. Deshalb: Warteschlange leeren und Abbruch wiederholen, bis
+        sie beendet ist – höchstens ``PUMP_STOP_TIMEOUT_S``.
+        """
+        pump.cancel()
+        deadline = time.monotonic() + PUMP_STOP_TIMEOUT_S
+        while not pump.done():
+            while not queue.empty():
+                queue.get_nowait()
+            done, _ = await asyncio.wait({pump}, timeout=0.25)
+            if done:
+                break
+            if time.monotonic() > deadline:
+                log.error("Lese-Aufgabe der Quelle lässt sich nicht beenden – wird zurückgelassen",
+                          extra={"source": self.source_type})
+                return
+            pump.cancel()   # erneut: falls der erste Abbruch verschluckt wurde
+        if not pump.cancelled() and pump.exception() is not None:
+            log.debug("Lese-Aufgabe endete mit Fehler: %s", pump.exception())
+
     async def _pump(self, queue: asyncio.Queue) -> None:
         """Generator der Quelle abarbeiten und Ergebnis/Fehler in die Warteschlange legen."""
         gen = self._generate()
@@ -205,6 +225,9 @@ class SweepSource(abc.ABC):
             await queue.put(_End(SourceError(f"Interner Fehler: {exc}")))
         finally:
             await gen.aclose()
+
+
+PUMP_STOP_TIMEOUT_S = 12.0  # > Beenden von hackrf_sweep (3 s TERM + 3 s KILL)
 
 
 class _End:

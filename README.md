@@ -4,7 +4,7 @@ Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑IS
 5‑GHz‑Band** (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als
 Empfänger. Die Bänder sind umschaltbar.
 
-> **Version 1.4.2** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.4.3** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).

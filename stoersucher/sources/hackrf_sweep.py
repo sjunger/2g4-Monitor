@@ -313,8 +313,11 @@ class HackRFSweepSource(SweepSource):
         try:
             while True:
                 try:
-                    chunk = await asyncio.wait_for(proc.stdout.read(65536), timeout=self.watchdog_s)
-                except asyncio.TimeoutError:
+                    # asyncio.timeout statt wait_for: wait_for verschluckt unter Python 3.11 einen
+                    # Abbruch, wenn gleichzeitig Daten ankommen (Bandwechsel blieb dann hängen)
+                    async with asyncio.timeout(self.watchdog_s):
+                        chunk = await proc.stdout.read(65536)
+                except TimeoutError:
                     raise SourceError(f"Keine Daten von hackrf_sweep seit {self.watchdog_s:.0f} s") from None
                 if not chunk:
                     break  # Prozess hat stdout geschlossen

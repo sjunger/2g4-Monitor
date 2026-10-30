@@ -6,6 +6,22 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.4.3] – 2026-10-30
+
+### Behoben
+- **Umschalten auf 5 GHz hing:** Beim Bandwechsel blieb die Quelle stehen, die Anzeige
+  fror ein. Ursache: `asyncio.wait_for` verschluckt unter Python 3.11 einen Abbruch, wenn
+  im selben Moment Daten von `hackrf_sweep` ankommen; die Lese-Aufgabe lief dann weiter
+  und blockierte an der vollen Warteschlange, während auf ihr Ende gewartet wurde.
+  - Das Lesen nutzt jetzt `asyncio.timeout` (ohne diese Lücke).
+  - Beim Anhalten wird die Warteschlange geleert und der Abbruch wiederholt; mit fester
+    Zeitgrenze (12 s), danach wird die Aufgabe protokolliert und zurückgelassen.
+  - Mit echtem HackRF geprüft: Umschalten im Abstand von 2 s bis 0 s ohne Hänger.
+
+### Hinzugefügt
+- Diagnose: `kill -USR1 <pid>` schreibt den Stand aller laufenden Aufgaben ins Protokoll.
+- Regressionstest `test_neustart_trotz_verschlucktem_abbruch` (`tests/test_beenden.py`).
+
 ## [1.4.2] – 2026-10-30
 
 ### Behoben
@@ -355,6 +371,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.4.3]: ./
 [1.4.2]: ./
 [1.4.1]: ./
 [1.4.0]: ./

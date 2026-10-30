@@ -229,6 +229,8 @@ async def run_web(cfg: config_mod.Config) -> int:
     if sys.platform != "win32":
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, begin_shutdown)
+        # Diagnose: „kill -USR1 <pid>“ schreibt den Stand aller asyncio-Aufgaben ins Protokoll
+        loop.add_signal_handler(signal.SIGUSR1, _dump_tasks)
     watchdog = None
     interval = lifecycle.watchdog_interval()
     if interval:
@@ -252,6 +254,17 @@ async def run_web(cfg: config_mod.Config) -> int:
             timer.cancel()
     log.info("Beendet")
     return 0
+
+
+def _dump_tasks() -> None:
+    import io
+    out = io.StringIO()
+    tasks = asyncio.all_tasks()
+    out.write(f"{len(tasks)} laufende Aufgaben:\n")
+    for t in tasks:
+        out.write(f"--- {t.get_name()} ({'fertig' if t.done() else 'wartet'})\n")
+        t.print_stack(file=out)
+    log.warning("Diagnose (SIGUSR1):\n%s", out.getvalue())
 
 
 # Höchstdauer für geordnetes Herunterfahren (systemd: TimeoutStopSec=20)

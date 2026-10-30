@@ -97,3 +97,50 @@ def test_notbremse_beendet_haengendes_herunterfahren(tmp_path):
     assert r.returncode == 1, r.stderr
     assert time.monotonic() - t0 < 10
     assert "nicht erreicht" not in r.stdout
+
+
+# --- Bandwechsel: verschluckter Abbruch darf den Neustart der Quelle nicht blockieren ----------
+
+
+async def test_neustart_trotz_verschlucktem_abbruch():
+    import numpy as np
+    from stoersucher.model import FrequencyAxis, Sweep, SweepSettings
+    from stoersucher.sources.base import SweepSource
+
+    class Schluckende(SweepSource):
+        """Liefert schnell Daten und verschluckt den ersten Abbruch (wie wait_for unter 3.11)."""
+        source_type = "test"
+        generations: list = []
+
+        async def _generate(self):
+            band = self.settings.freq_min_mhz
+            self.generations.append(band)
+            axis = FrequencyAxis(band * 1e6, 1e6, 10)
+            swallowed = False
+            while True:
+                try:
+                    await asyncio.sleep(0.002)     # wartet wie beim Lesen von hackrf_sweep
+                except asyncio.CancelledError:
+                    if swallowed:
+                        raise
+                    swallowed = True       # Abbruch geht „verloren“
+                yield Sweep(time.time(), axis, np.zeros(10, np.float32))
+
+    src = Schluckende(SweepSettings())
+    seen = []
+
+    async def consume():
+        async for s in src.stream():
+            seen.append(s.axis.start_hz)
+            if len(seen) == 50:
+                await src.reconfigure(SweepSettings(freq_min_mhz=5150, freq_max_mhz=5925, bin_width_hz=1_000_000))
+            if s.axis.start_hz == 5150e6:
+                await src.stop()
+
+    # asyncio.wait statt wait_for: ein hängender Abbruch soll den Test scheitern lassen, nicht blockieren
+    task = asyncio.create_task(consume())
+    done, _ = await asyncio.wait({task}, timeout=5)
+    assert done, "Bandwechsel hängt (Lese-Aufgabe lässt sich nicht beenden)"
+    task.result()
+    assert Schluckende.generations == [2400, 5150]
+    assert seen[-1] == 5150e6
