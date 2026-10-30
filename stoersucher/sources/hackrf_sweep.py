@@ -265,6 +265,11 @@ def find_executable(name: str) -> str | None:
     return None
 
 
+# Zeitgrenzen beim Beenden von hackrf_sweep (Sekunden)
+TERM_WAIT_S = 3.0
+KILL_WAIT_S = 3.0
+
+
 @register_source("hackrf")
 class HackRFSweepSource(SweepSource):
     """Liest Sweeps aus ``hackrf_sweep`` (Subprozess)."""
@@ -352,14 +357,24 @@ class HackRFSweepSource(SweepSource):
 
     @staticmethod
     async def _terminate(proc: asyncio.subprocess.Process) -> None:
+        """hackrf_sweep beenden – mit Zeitgrenzen: Ein im USB-Treiber festhängender Prozess
+        endet auch nach SIGKILL erst, wenn der Treiber ihn freigibt. Darauf wird nicht
+        unbegrenzt gewartet, sonst hinge das ganze Programm beim Beenden."""
         if proc.returncode is not None:
             return
         try:
             proc.terminate()
-            await asyncio.wait_for(proc.wait(), timeout=3)
+            await asyncio.wait_for(proc.wait(), timeout=TERM_WAIT_S)
+            return
+        except ProcessLookupError:
+            return
+        except asyncio.TimeoutError:
+            log.warning("hackrf_sweep reagiert nicht – erzwinge Beenden")
+        try:
+            proc.kill()
+            await asyncio.wait_for(proc.wait(), timeout=KILL_WAIT_S)
         except ProcessLookupError:
             pass
         except asyncio.TimeoutError:
-            log.warning("hackrf_sweep reagiert nicht – erzwinge Beenden")
-            proc.kill()
-            await proc.wait()
+            log.error("hackrf_sweep lässt sich nicht beenden (USB hängt?) – Prozess wird zurückgelassen. "
+                      "HackRF ggf. kurz abziehen.", extra={"pid": proc.pid})

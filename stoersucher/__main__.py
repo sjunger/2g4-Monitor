@@ -15,6 +15,7 @@ import logging
 import os
 import signal
 import sys
+import threading
 import time
 from datetime import datetime
 
@@ -211,11 +212,23 @@ async def run_web(cfg: config_mod.Config) -> int:
 
     engine = Engine(cfg)
     task = asyncio.create_task(run_server(engine, cfg["web"]["host"], cfg["web"]["port"]))
-    lifecycle.set_shutdown_callback(task.cancel)
+    timer: threading.Timer | None = None
+
+    def begin_shutdown() -> None:
+        """Geordnet beenden – mit Notbremse: hängt das Herunterfahren, wird hart beendet
+        (eigener Thread, wirkt auch, wenn die Ereignisschleife festhängt)."""
+        nonlocal timer
+        if timer is None:
+            timer = threading.Timer(SHUTDOWN_GRACE_S, _force_exit)
+            timer.daemon = True
+            timer.start()
+        task.cancel()
+
+    lifecycle.set_shutdown_callback(begin_shutdown)
     loop = asyncio.get_running_loop()
     if sys.platform != "win32":
         for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.add_signal_handler(sig, task.cancel)
+            loop.add_signal_handler(sig, begin_shutdown)
     watchdog = None
     interval = lifecycle.watchdog_interval()
     if interval:
@@ -235,8 +248,21 @@ async def run_web(cfg: config_mod.Config) -> int:
     finally:
         if watchdog:
             watchdog.cancel()
+        if timer is not None:
+            timer.cancel()
     log.info("Beendet")
     return 0
+
+
+# Höchstdauer für geordnetes Herunterfahren (systemd: TimeoutStopSec=20)
+SHUTDOWN_GRACE_S = 15.0
+
+
+def _force_exit() -> None:
+    log.critical("Herunterfahren hängt seit %.0f s – Programm wird hart beendet "
+                 "(Datenbank im WAL-Modus bleibt konsistent)", SHUTDOWN_GRACE_S)
+    logging.shutdown()
+    os._exit(1)
 
 
 if __name__ == "__main__":

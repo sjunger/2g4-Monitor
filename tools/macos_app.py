@@ -62,6 +62,28 @@ PORT=$("$PY" -c "import tomllib; print(tomllib.load(open('$CONF','rb')).get('web
 URL="http://localhost:$PORT/"
 
 running() { /usr/bin/curl -s --max-time 1 "${URL}api/version" | /usr/bin/grep -q '"version"'; }
+# schnelle Prüfung für eine schon laufende Instanz (eine hängende nimmt Verbindungen an, antwortet aber nicht)
+responds() { /usr/bin/curl -s --max-time 0.5 "${URL}api/version" | /usr/bin/grep -q '"version"'; }
+
+# Läuft eine Instanz, die nicht antwortet (z. B. beim Beenden hängen geblieben)? Kurz warten –
+# sie könnte gerade starten –, sonst beenden. Sonst würde macOS nur die hängende Hilfs-App
+# aktivieren und kein neuer Server starten.
+PIDS=$(/usr/bin/pgrep -f -- "-m stoersucher --config $CONF")
+if [ -n "$PIDS" ] && ! responds; then
+  for _ in $(seq 1 6); do
+    responds && break
+    sleep 0.25
+  done
+  if ! responds; then
+    /bin/kill -TERM $PIDS 2>/dev/null
+    for _ in $(seq 1 12); do
+      /usr/bin/pgrep -f -- "-m stoersucher --config $CONF" >/dev/null || break
+      sleep 0.25
+    done
+    /bin/kill -KILL $(/usr/bin/pgrep -f -- "-m stoersucher --config $CONF") 2>/dev/null
+    sleep 1
+  fi
+fi
 
 if ! running; then
   mkdir -p "$PROJECT/logs"

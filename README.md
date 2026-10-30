@@ -4,7 +4,7 @@ Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑IS
 5‑GHz‑Band** (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als
 Empfänger. Die Bänder sind umschaltbar.
 
-> **Version 1.4.1** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.4.2** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
@@ -544,6 +544,7 @@ Gemessen auf einem Mac (Apple Silicon) mit HackRF One:
 | Smartphone erreicht die Oberfläche nicht | `web.host` auf `0.0.0.0` gesetzt und neu gestartet? Gleiches WLAN? Gast‑WLAN trennt Geräte oft. Firewall des Rechners prüfen. |
 | Passwort vergessen | Auf dem Rechner bzw. Pi `python -m stoersucher --config … passwort` ausführen (setzt ein neues), dann neu starten. |
 | „Zu viele Fehlversuche“ | 60 s warten. |
+| Symbol startet nicht, Oberfläche nicht erreichbar | Eine frühere Instanz hängt (z. B. weil `hackrf_sweep` im USB‑Treiber festhing). Ab 1.4.2 erkennt das Symbol das und startet neu (dauert dann rund 10 s); notfalls in der Aktivitätsanzeige „Python“ beenden und HackRF kurz abziehen. |
 | Dienst startet nicht | `journalctl -u stoersucher -n 50` zeigt die Ursache, z. B. Fehler in der Konfiguration. |
 | „Keine Daten von hackrf_sweep“ | Gerät hängt. Abziehen und wieder anstecken. Die Software startet den Prozess neu. |
 

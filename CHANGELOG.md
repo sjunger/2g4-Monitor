@@ -6,6 +6,20 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.4.2] – 2026-10-30
+
+### Behoben
+- **Programm hing beim Beenden**, wenn `hackrf_sweep` nicht mehr reagierte (im
+  USB-Treiber festgefahren): Es wartete unbegrenzt auf dessen Ende. Danach startete das
+  Schreibtischsymbol nicht mehr, weil macOS nur die hängende Hilfs-App aktivierte.
+  - Beenden von `hackrf_sweep` und Anhalten der Quelle haben jetzt feste Zeitgrenzen;
+    ein nicht beendbarer Prozess wird protokolliert und zurückgelassen.
+  - Notbremse: Dauert das Herunterfahren länger als 15 s, beendet sich das Programm
+    selbst (Datenbank im WAL-Modus bleibt konsistent).
+  - Das Startskript erkennt eine Instanz, die läuft, aber nicht antwortet, beendet sie
+    und startet neu.
+- Tests für die Zeitgrenzen und die Notbremse (`tests/test_beenden.py`).
+
 ## [1.4.1] – 2026-10-27
 
 ### Behoben
@@ -341,6 +355,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.4.2]: ./
 [1.4.1]: ./
 [1.4.0]: ./
 [1.3.0]: ./

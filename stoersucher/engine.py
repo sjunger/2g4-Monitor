@@ -47,6 +47,7 @@ KIND_BASELINE = 4
 _HEADER = struct.Struct("<B3xIdI4x")  # 24 Byte
 
 WATERFALL_ROWS = 600
+SOURCE_STOP_TIMEOUT_S = 8.0
 
 SweepHandler = Callable[[Sweep], None]
 
@@ -180,12 +181,18 @@ class Engine:
     async def _stop_source(self) -> None:
         if self.source:
             await self.source.stop()
-        if self._source_task:
-            try:
-                await asyncio.wait_for(self._source_task, timeout=5)
-            except (asyncio.TimeoutError, asyncio.CancelledError):
-                self._source_task.cancel()
-            self._source_task = None
+        task, self._source_task = self._source_task, None
+        if task is None:
+            return
+        # asyncio.wait (nicht wait_for): wartet höchstens so lange, auch wenn der Abbruch
+        # selbst hängt (z. B. hackrf_sweep im USB-Treiber festgefahren)
+        done, _ = await asyncio.wait({task}, timeout=SOURCE_STOP_TIMEOUT_S)
+        if not done:
+            log.warning("Quelle hält nicht an – wird abgebrochen")
+            task.cancel()
+            done, _ = await asyncio.wait({task}, timeout=2)
+            if not done:
+                log.error("Quelle lässt sich nicht abbrechen – wird zurückgelassen")
 
     async def _run_source(self, source: SweepSource) -> None:
         # Unerwartete Fehler (z. B. in der Verarbeitung) dürfen die Überwachung nicht dauerhaft
