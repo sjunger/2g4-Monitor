@@ -22,7 +22,7 @@ Eine Vorlage mit allen Werten: [`stoersucher.example.toml`](../stoersucher.examp
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
-| `type` | `"hackrf"` | `"hackrf"` (hackrf_sweep), `"replay"` (Aufzeichnung) oder `"simulator"` (nur zum Testen ohne Hardware) |
+| `type` | `"hackrf"` | `"hackrf"` (hackrf_sweep), `"esp32"` (ESP32‑C5 mit ESP‑SDR‑Firmware), `"replay"` (Aufzeichnung) oder `"simulator"` (nur zum Testen ohne Hardware) |
 | `hackrf_sweep_path` | `"hackrf_sweep"` | Programm `hackrf_sweep`; ohne Pfad wird im PATH und in `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin` gesucht |
 | `serial` | `""` | Seriennummer des HackRF, wenn mehrere angeschlossen sind |
 | `replay_file` | `""` | Aufzeichnung für `replay` (Format von hackrf_sweep, auch `.gz`) |
@@ -43,6 +43,24 @@ Eine Vorlage mit allen Werten: [`stoersucher.example.toml`](../stoersucher.examp
 
 Die Antennenspeisung (Bias‑Tee) hat bewusst **keinen** Schlüssel, sie ist immer aus.
 Eine Änderung der Verstärkung startet bei aktiver Überwachung eine neue Lernphase.
+
+Beim ESP32 gelten `lna_gain_db`, `vga_gain_db` und `amp_enable` nicht; Bereich, Band und
+Bin‑Breite schon. Die Bin‑Breite ist mindestens die Auflösung des Chips
+(Abtastrate / FFT‑Größe, z. B. 40 MS/s / 512 = 78 kHz).
+
+## `[esp32]` – ESP32‑C5 (ab Version 1.5.0, `config_version` 4)
+
+| Schlüssel | Standard | Bedeutung |
+|---|---|---|
+| `port` | `""` | serieller Port, leer = automatisch suchen (macOS `/dev/cu.usbmodem…`, Linux `/dev/ttyACM0`, Windows `COM5`) |
+| `sample_rate_mhz` | `40` | Abtastrate je Ausschnitt: 80, 40, 20, 10, 8 oder 4 MS/s; davon ca. 70 % nutzbar. Größer = weniger Abstimmschritte |
+| `fft_bins` | `512` | FFT‑Größe: 256, 512, 1024 oder 2048 |
+| `gain_index` | `-1` | feste Verstärkungsstufe (Index der Chip‑Tabelle, kein dB); −1 = Mitte des Bereichs. Eine Änderung startet eine neue Lernphase |
+| `bandwidth_mhz` | `0` | analoge Bandbreite in MHz, 0 = breiteste Einstellung |
+| `dwell_ms` | `20` | Messdauer je Abstimmfrequenz in ms (5–1000) |
+| `detector` | `"mittel"` | `"mittel"` (mittlere Leistung) oder `"max"` (Spitzenwert, fängt kurze Pulse besser) |
+
+Der ESP32 erhält nur Empfangsbefehle. Hinweis zur Funkkalibrierung des Chips: siehe README.
 
 ## `[simulator]` – Simulator (ohne Hardware)
 

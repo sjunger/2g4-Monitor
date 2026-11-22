@@ -24,7 +24,7 @@ curl -H "Authorization: Bearer $TOKEN" http://raspberrypi.local:8240/api/status
 | Methode und Pfad | Beschreibung |
 |---|---|
 | `GET /api/version` | `{"name", "version"}` |
-| `GET /api/status` | Quelle (Zustand, Sweeps/s, Verstärkung, Zähler), Überwachung (Lernphase, laufende Ereignisse), Laufzeit, Clients, `service_managed`; `monitoring.active_occupancies` = Anzahl aktiver Dauerbelegungen |
+| `GET /api/status` | Quelle (Zustand, Sweeps/s, Verstärkung, Zähler; `source.device` = Geräteangaben, beim ESP32 `name`, `port`, `firmware`, `gain_index`, `gain_range`, `sample_rate_mhz`, `fft_bins`), Überwachung (Lernphase, laufende Ereignisse), Laufzeit, Clients, `service_managed`; `monitoring.active_occupancies` = Anzahl aktiver Dauerbelegungen |
 | `GET /api/config` | Konfiguration; Hashes ersetzt durch `password_set` / `api_token_set` |
 | `PUT /api/config` | Änderungen `{"abschnitt": {"schlüssel": wert}}`; Antwort `{"ok", "notes", "config"}` oder `400 {"error"}` |
 | `GET /api/channelplans` | Kanalraster mit Kanälen (`label`, `f_low_mhz`, `f_high_mhz`, `f_center_mhz`, `highlight`, `note`, `style` – `"extended"` = nicht EU –, `lane`) |

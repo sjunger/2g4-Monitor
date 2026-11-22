@@ -63,7 +63,7 @@ CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 
        "img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'")
 
 # Abschnitte, die über die API geändert werden dürfen
-EDITABLE_SECTIONS = {"source", "sweep", "simulator", "display", "monitor", "web", "storage"}
+EDITABLE_SECTIONS = {"source", "sweep", "esp32", "simulator", "display", "monitor", "web", "storage"}
 SECRET_KEYS = {("web", "password_hash"), ("web", "api_token_hash")}
 
 

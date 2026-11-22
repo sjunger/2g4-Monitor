@@ -2,9 +2,11 @@
 
 Software zur Suche nach einem **zeitweise auftretenden Störer im 2,4‑GHz‑ISM‑Band und im
 5‑GHz‑Band** (Beeinträchtigung von WLAN und Bluetooth) mit einem **HackRF One** als
-Empfänger. Die Bänder sind umschaltbar.
+Empfänger. Die Bänder sind umschaltbar. Als günstige Alternative lässt sich ein
+**ESP32‑C5** mit der ESP‑SDR‑Firmware als Empfänger nutzen (siehe
+[ESP32‑C5 als Empfänger](#esp32c5-als-empfänger)).
 
-> **Version 1.4.3** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.5.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
@@ -192,6 +194,44 @@ Ohne Hardware zum Ausprobieren der Oberfläche (simulierte Signale, **keine echt
 Die Quelle lässt sich auch in der Oberfläche unter *Einstellungen → Datenquelle*
 umschalten. Werden Optionen wie `--source` angegeben, speichert die Oberfläche Änderungen
 nur bis zum Neustart. Weitere Optionen: `python -m stoersucher --help`.
+
+## ESP32‑C5 als Empfänger
+
+Statt des HackRF kann ein **ESP32‑C5**‑Board als Empfänger dienen, wahlweise in
+*Einstellungen → Datenquelle → ESP32‑C5*. Es läuft entweder der HackRF oder der ESP32,
+nicht beide gleichzeitig.
+
+**Firmware:** Einmalig die ESP‑SDR‑Firmware von ESPARGOS aufspielen, mit dem
+Browser‑Installer von ESP‑WebSDR (`espargos.net/espsdr/app/flash.html`, Chrome oder Edge).
+Der Störsucher selbst flasht nichts.
+
+**Anschluss:** USB‑Datenkabel. Der Port wird automatisch gesucht (Espressif‑USB sowie
+CH34x‑, CP210x‑ und FTDI‑Wandler); bei mehreren Geräten `esp32.port` setzen, z. B.
+`/dev/cu.usbmodem…`. Der Browser‑Viewer von ESP‑WebSDR darf nicht gleichzeitig verbunden
+sein. Sonst meldet die Software „Port … ist belegt“.
+
+**Nur Empfang – mit Einschränkung:** Der Störsucher schickt dem ESP32 ausschließlich
+Abfrage‑ und Abstimmbefehle (`INFO`, `CAPS`, `LIMITS?`, `SPECINFO?`, `FREQ`, `GAIN`,
+`BANDWIDTH`, `SPEC`, `RELEASE` …). Alle anderen Befehle (z. B. `GPIO`, Baudrate, Rohdaten)
+werden vor dem Senden abgewiesen. **Laut Firmware‑Dokumentation kann die interne
+Funkkalibrierung des Chips beim Start und im Hintergrund kurz senden** – der ESP32‑C5 ist
+also nicht vollständig funkstill. Darauf hat diese Software keinen Einfluss.
+
+**Was anders ist als beim HackRF:**
+
+- Ein Ausschnitt ist höchstens so breit wie die Abtastrate (Standard 40 MS/s, davon ca.
+  70 % nutzbar). Für ein Band wird nacheinander abgestimmt: 2,4 GHz in 4 Schritten, 5 GHz
+  in etwa 31 Schritten. Ein Durchlauf dauert daher deutlich länger.
+- Der C5 nimmt Momentaufnahmen mit Lücken auf. Sehr kurze Pulse werden eher verpasst; der
+  Detektor „Spitzenwert“ (`esp32.detector = "max"`) hilft dabei.
+- Empfang laut Hersteller getestet 2200–2650 MHz und 5180–5800 MHz. Darüber, also auch im
+  nicht‑EU‑Bereich 5850–5925 MHz, ist der Empfang ungewiss.
+- Genau auf einer Abstimmfrequenz korrigiert die Firmware den Gleichanteil. Damit ein
+  Träger dort nicht verschwindet, wechseln die Abstimmfrequenzen je Durchlauf um ±1 MHz.
+- Die Verstärkung ist fest (Stufe der Chip‑Tabelle, kein dB; −1 = Mitte des Bereichs),
+  damit die Pegel über Tage vergleichbar bleiben. Die automatische Regelung bleibt aus.
+- Pegel sind relativ (dBFS des Chips) und nicht mit dem HackRF vergleichbar. Jedes Gerät
+  hat deshalb eine eigene Grundlinie (`baseline_esp32_….npz`).
 
 ## Bedienung
 
@@ -547,6 +587,9 @@ Gemessen auf einem Mac (Apple Silicon) mit HackRF One:
 | Symbol startet nicht, Oberfläche nicht erreichbar | Eine frühere Instanz hängt (z. B. weil `hackrf_sweep` im USB‑Treiber festhing). Ab 1.4.2 erkennt das Symbol das und startet neu (dauert dann rund 10 s); notfalls in der Aktivitätsanzeige „Python“ beenden und HackRF kurz abziehen. |
 | Dienst startet nicht | `journalctl -u stoersucher -n 50` zeigt die Ursache, z. B. Fehler in der Konfiguration. |
 | „Keine Daten von hackrf_sweep“ | Gerät hängt. Abziehen und wieder anstecken. Die Software startet den Prozess neu. |
+| „Port … ist belegt“ (ESP32) | Der ESP‑WebSDR‑Viewer im Browser oder ein serieller Monitor hält den Port. Dort trennen bzw. Tab schließen. |
+| „Keine Antwort vom ESP32“ | ESP‑SDR‑Firmware nicht aufgespielt, falscher Port oder Board im Bootloader (einmal RESET drücken). |
+| „Firmware zu alt“ (ESP32) | Aktuelle ESP‑SDR‑Firmware mit dem Installer aufspielen. |
 
 Protokolle liegen in `logs/stoersucher.log` (rotierend).
 

@@ -36,6 +36,7 @@ Stand: Version 1.4.0.
 | `channels.py` | Kanalraster |
 | `sources/base.py` | Quellen‑Schnittstelle, Neuverbindung, Registry |
 | `sources/hackrf_sweep.py` | Parser, `SweepAssembler`, Subprozess‑Quelle |
+| `sources/esp32_sdr.py` | ESP32‑C5 (ESP‑SDR‑Firmware): serielles Protokoll, Befehls‑Positivliste, Abstimmplan, Zusammensetzen |
 | `sources/simulator.py` | simulierte Sweeps |
 | `sources/replay.py` | Aufzeichnungen abspielen |
 | `baseline.py` | Grundlinie je Bin mit Lernphase, Speichern/Laden |
@@ -97,6 +98,35 @@ Abschnitt bei `f_min`. Der `SweepAssembler`
 4. verwirft unvollständige Durchläufe (verlorene Zeile, Start mitten im Durchlauf), statt
    Teile verschiedener Durchläufe zu mischen,
 5. schneidet Werte außerhalb des gewünschten Bereichs ab.
+
+## Sweep‑Zusammensetzung (ESP32‑C5)
+
+Die ESP‑SDR‑Firmware rechnet Spektren auf dem Chip (`SPEC`, Rahmen `SPC1` mit CRC32,
+Endzeile `SPECEND`). Ein Ausschnitt ist so breit wie die Abtastrate. `Esp32SdrSource`
+
+1. synchronisiert mit `SYNC <Zufallswert>` und verwirft alles bis zum Echo
+   (Bootmeldungen), fragt `INFO`, `CAPS`, `LIMITS?`, `SPECINFO?` ab und prüft Abtastrate,
+   FFT‑Größe und Abstimmbereich,
+2. setzt eine feste Verstärkung (`GAIN MANUAL`),
+3. teilt den Bereich in gleich breite Schritte (`TuningPlan`): nutzbar sind 70 % je
+   Ausschnitt, mit Reserve für die Rundung auf ganze MHz und den Versatz von ±1 MHz, der je
+   Durchlauf wechselt (Gleichanteil‑Korrektur genau auf der Abstimmfrequenz),
+4. misst je Schritt `dwell_ms` lang und mittelt die Rahmen (Leistung) bzw. nimmt das
+   Maximum,
+5. trägt die nutzbare Mitte jedes Ausschnitts ohne die Bins an der Abstimmfrequenz in das
+   Raster ein (`SpectrumStitcher`, Mittel der Leistung je Ziel‑Bin) und ergänzt
+   verbliebene Lücken aus den Nachbarn.
+
+Leistungscodes werden nach `code / Schritt − 84,3` in dBFS umgerechnet; die Firmware
+liefert die natürliche FFT‑Reihenfolge der Werte (I, −Q), daher liegt die Frequenz
+`−fs/2 + j·fs/n` auf Code‑Index `(n/2 − j) mod n`.
+
+Die serielle Verbindung liest in einem eigenen Thread; die Ereignisschleife blockiert nie.
+Beim Beenden wird ein laufendes `SPEC` mit dem Stopp‑Byte beendet und `RELEASE` gesendet,
+alles mit Zeitgrenze.
+
+Die Grundlinie liegt je Gerät in einer eigenen Datei (`baseline_esp32_…`); als Kennung der
+Verstärkung dient `(-1, gain_index, false)`.
 
 ## Speicherung
 
@@ -360,3 +390,7 @@ Kanal kräftiger und hinterlegt ihn im Spektrum.
 - Kein Sendecode. Ein Test (`test_kein_sendecode_im_paket`) stellt sicher, dass
   `hackrf_transfer` nirgends im Paket vorkommt.
 - `build_command()` setzt `-p 0` fest. `SweepSettings` hat kein Feld für die Antennenspeisung.
+- ESP32: `check_command()` lässt nur die Befehle aus `ALLOWED_COMMANDS` durch (Abfragen,
+  Abstimmen, Verstärkung, Spektrum, Freigabe). `GPIO`, `BAUD`, Rohdaten (`CAP16/20`) u. a.
+  sind nicht erreichbar; Tests prüfen das. Die Funkkalibrierung des Chips selbst kann laut
+  Firmware‑Doku kurz senden – das liegt außerhalb dieser Software.

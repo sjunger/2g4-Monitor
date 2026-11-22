@@ -16,12 +16,13 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-CONFIG_VERSION = 3
+CONFIG_VERSION = 4
 
 # Standardwerte. Struktur: Abschnitt -> Schlüssel -> Wert.
 DEFAULTS: dict[str, dict[str, Any]] = {
     "source": {
-        # "hackrf" (Standard) | "simulator" (nur zum Testen ohne Hardware) | "replay" (Aufzeichnung)
+        # "hackrf" (Standard) | "esp32" (ESP32-C5 mit ESP-SDR-Firmware) | "simulator" (nur zum
+        # Testen ohne Hardware) | "replay" (Aufzeichnung)
         "type": "hackrf",
         # Pfad zu hackrf_sweep (unter Windows z. B. "C:/hackrf/bin/hackrf_sweep.exe")
         "hackrf_sweep_path": "hackrf_sweep",
@@ -46,6 +47,23 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "amp_enable": False,
         # Watchdog: so lange ohne Daten gilt die Quelle als hängend
         "watchdog_s": 5.0,
+    },
+    "esp32": {
+        # ESP32-C5 mit ESP-SDR-Firmware (ESPARGOS). Serieller Port, leer = automatisch suchen
+        # (macOS z. B. "/dev/cu.usbmodem…", Linux "/dev/ttyACM0", Windows "COM5")
+        "port": "",
+        # Abtastrate je Ausschnitt (MS/s): 80, 40, 20, 10, 8 oder 4; nutzbar sind davon ca. 70 %
+        "sample_rate_mhz": 40,
+        # FFT-Größe je Ausschnitt: 256, 512, 1024 oder 2048
+        "fft_bins": 512,
+        # feste Verstärkungsstufe (Index der Chip-Tabelle, kein dB); -1 = Mitte des Bereichs
+        "gain_index": -1,
+        # analoge Bandbreite in MHz (0 = breiteste Einstellung)
+        "bandwidth_mhz": 0,
+        # Messdauer je Abstimmfrequenz (ms)
+        "dwell_ms": 20,
+        # "mittel" (mittlere Leistung) oder "max" (Spitzenwert, fängt kurze Pulse besser)
+        "detector": "mittel",
     },
     "simulator": {
         "sweeps_per_second": 20.0,
@@ -141,6 +159,9 @@ _RANGES: dict[tuple[str, str], tuple[float, float]] = {
     ("sweep", "lna_gain_db"): (0, 40),
     ("sweep", "vga_gain_db"): (0, 62),
     ("web", "port"): (1, 65535),
+    ("esp32", "gain_index"): (-1, 127),
+    ("esp32", "bandwidth_mhz"): (0, 100),
+    ("esp32", "dwell_ms"): (5, 1000),
     ("storage", "retention_days"): (1, 3650),
     ("storage", "history_flush_s"): (5, 3600),
     ("storage", "max_events"): (100, 10_000_000),
@@ -166,6 +187,8 @@ _RANGES: dict[tuple[str, str], tuple[float, float]] = {
 
 
 COLORMAPS = ("turbo", "viridis", "inferno", "grau")
+ESP32_RATES_MHZ = (80, 40, 20, 10, 8, 4)
+ESP32_FFT_BINS = (256, 512, 1024, 2048)
 
 
 class ConfigError(ValueError):
@@ -307,8 +330,15 @@ def validate(data: dict[str, dict[str, Any]]) -> None:
     from .bands import band_ids
     if data["sweep"]["band"] not in band_ids():
         raise ConfigError(f"Unbekanntes Band: {data['sweep']['band']} (möglich: {', '.join(band_ids())})")
-    if data["source"]["type"] not in ("hackrf", "simulator", "replay"):
+    if data["source"]["type"] not in ("hackrf", "esp32", "simulator", "replay"):
         raise ConfigError(f"Unbekannter Quellentyp: {data['source']['type']}")
+    e = data["esp32"]
+    if e["sample_rate_mhz"] not in ESP32_RATES_MHZ:
+        raise ConfigError(f"esp32.sample_rate_mhz muss einer von {', '.join(map(str, ESP32_RATES_MHZ))} sein")
+    if e["fft_bins"] not in ESP32_FFT_BINS:
+        raise ConfigError(f"esp32.fft_bins muss einer von {', '.join(map(str, ESP32_FFT_BINS))} sein")
+    if e["detector"] not in ("mittel", "max"):
+        raise ConfigError("esp32.detector muss „mittel“ oder „max“ sein")
 
 
 def _migrate_1_to_2(raw: dict[str, Any]) -> dict[str, Any]:
@@ -366,6 +396,7 @@ def merge_with_defaults(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
         raw = _migrate_1_to_2(raw)
     if version is not None and version < 3:
         raw = _migrate_2_to_3(raw)
+    # 3 -> 4: nur neuer Abschnitt [esp32], wird mit Standardwerten ergänzt
 
     result = copy.deepcopy(DEFAULTS)
     for section, values in raw.items():

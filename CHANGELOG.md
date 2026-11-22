@@ -6,6 +6,30 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.5.0] – 2026-11-22
+
+### Hinzugefügt
+- **ESP32‑C5 als alternativer Empfänger** (Quelle `esp32`, ESP‑SDR‑Firmware von ESPARGOS):
+  wählbar unter *Einstellungen → Datenquelle*, 2,4 und 5 GHz.
+  - Eigene Umsetzung des seriellen Protokolls: `SYNC`, Abfrage von Firmware und
+    Fähigkeiten, Spektren vom Chip (`SPEC`, Rahmen mit CRC32, Neusynchronisation bei
+    Fehlern), automatische Portsuche, Hinweis bei belegtem Port (Browser‑Viewer).
+  - Band in Schritten abgestimmt (2,4 GHz: 4, 5 GHz: ca. 31 bei 40 MS/s), nutzbare Mitte
+    je Ausschnitt; Abstimmfrequenzen wechseln je Durchlauf um ±1 MHz.
+  - Feste Verstärkung, eigene Grundlinie je Gerät (`baseline_esp32_…`).
+  - **Nur Empfang:** Positivliste der Befehle (`check_command`); `GPIO`, Baudrate,
+    Rohdaten u. a. sind nicht erreichbar. Hinweis in Oberfläche und README: Die
+    Funkkalibrierung des Chips kann laut Firmware‑Doku kurz senden.
+  - Neuer Abschnitt `[esp32]` (`config_version` 4, ältere Dateien werden ergänzt), neue
+    Abhängigkeit `pyserial`.
+  - Statusfeld `source.device` mit Geräteangaben.
+  - Am echten ESP32‑C5 geprüft (2,4 GHz: ca. 7 Durchläufe/s, 5 GHz: ca. 1,8 s je
+    Durchlauf; Richtung der Frequenzachse auf 2,4 GHz bestätigt).
+- Tests mit nachgebildetem Gerät (`tests/test_esp32.py`).
+
+### Geändert
+- Grundlinie wird vor einem Gerätewechsel gesichert.
+
 ## [1.4.3] – 2026-10-30
 
 ### Behoben
@@ -371,6 +395,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.5.0]: ./
 [1.4.3]: ./
 [1.4.2]: ./
 [1.4.1]: ./

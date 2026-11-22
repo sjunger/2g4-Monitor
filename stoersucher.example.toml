@@ -1,7 +1,7 @@
 # Konfiguration Störsucher 2,4/5 GHz
 # Wird auch von der Oberfläche geschrieben.
 
-config_version = 3
+config_version = 4
 
 [source]
 type = "hackrf"
@@ -20,6 +20,15 @@ lna_gain_db = 16
 vga_gain_db = 20
 amp_enable = false
 watchdog_s = 5.0
+
+[esp32]
+port = ""
+sample_rate_mhz = 40
+fft_bins = 512
+gain_index = -1
+bandwidth_mhz = 0
+dwell_ms = 20
+detector = "mittel"
 
 [simulator]
 sweeps_per_second = 20.0

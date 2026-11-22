@@ -122,6 +122,14 @@ class Client:
             self.queue.put_nowait(msg)
 
 
+def gain_key(cfg: Config) -> tuple:
+    """Kennung der Verstärkung für die Grundlinie. Beim ESP32 zählt nur seine feste
+    Verstärkungsstufe (erste Stelle -1: kommt beim HackRF nicht vor)."""
+    if cfg["source"]["type"] == "esp32":
+        return (-1, int(cfg["esp32"]["gain_index"]), False)
+    return SweepSettings.from_config(cfg["sweep"]).gain_key
+
+
 class Engine:
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -138,7 +146,7 @@ class Engine:
         self.waterfall: WaterfallBuffer | None = None
         self._tasks: list[asyncio.Task] = []
         self._source_task: asyncio.Task | None = None
-        self.monitor = Monitor(cfg, SweepSettings.from_config(cfg["sweep"]).gain_key,
+        self.monitor = Monitor(cfg, gain_key(cfg),
                                on_event=self._on_event, on_baseline=self._on_baseline,
                                on_notice=lambda text, level: self.notice(text, level),
                                on_occupancy=self._on_occupancy)
@@ -367,12 +375,15 @@ class Engine:
         """Änderungen übernehmen, speichern und wirksam machen. Gibt Hinweise zurück."""
         old_settings = SweepSettings.from_config(self.cfg["sweep"])
         old_source = dict(self.cfg["source"])
+        old_esp32 = dict(self.cfg["esp32"])
         old_sim = dict(self.cfg["simulator"])
         old_wf_minutes = self.cfg["display"]["waterfall_minutes"]
         old_web = dict(self.cfg["web"])
         old_monitor = copy.deepcopy(self.cfg["monitor"])
         old_storage = dict(self.cfg["storage"])
 
+        if changes.get("source", {}).get("type", old_source["type"]) != old_source["type"]:
+            self.monitor.save()   # Grundlinie des bisherigen Geräts sichern, bevor neu gelernt wird
         self.cfg.update(changes)
         if self.cfg.path:
             self.cfg.save()
@@ -381,7 +392,8 @@ class Engine:
         if not self.cfg.path:
             notes.append("Nicht dauerhaft gespeichert (Start mit Kommandozeilenoptionen) – gilt bis zum Neustart.")
         new_settings = SweepSettings.from_config(self.cfg["sweep"])
-        if self.cfg["source"] != old_source or self._sim_needs_restart(old_sim):
+        esp32_changed = self.cfg["source"]["type"] == "esp32" and self.cfg["esp32"] != old_esp32
+        if self.cfg["source"] != old_source or self._sim_needs_restart(old_sim) or esp32_changed:
             notes.append("Quelle wird neu gestartet.")
             await self._stop_source()
             self.axis = None
@@ -397,7 +409,7 @@ class Engine:
         elif self.cfg["simulator"]["interferer"] != old_sim["interferer"]:
             self.set_interferer(self.cfg["simulator"]["interferer"], persist=False)
 
-        if self.monitor.set_gain(new_settings.gain_key):
+        if self.monitor.set_gain(gain_key(self.cfg)):
             notes.append(f"Verstärkung geändert – Grundlinie wird neu gelernt "
                          f"(Lernphase {self.cfg['monitor']['learning_minutes']:g} min).")
         if self.cfg["monitor"] != old_monitor:

@@ -64,4 +64,4 @@ def test_migration_schaltet_klassifizierer_ein(tmp_path):
     p.write_text('config_version = 2\n[monitor]\nclassifiers = []\n')
     cfg = config_mod.load(p)
     assert cfg["monitor"]["classifiers"] == ["funkvideo"]
-    assert "config_version = 3" in p.read_text()
+    assert f"config_version = {config_mod.CONFIG_VERSION}" in p.read_text()

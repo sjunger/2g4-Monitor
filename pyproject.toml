@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "stoersucher"
 dynamic = ["version"]
-description = "Störsucher für die Bänder 2,4 und 5 GHz mit HackRF One (nur Empfang)"
+description = "Störsucher für die Bänder 2,4 und 5 GHz mit HackRF One oder ESP32-C5 (nur Empfang)"
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Stefan Junger", email = "stefan@junger.net" }]
@@ -13,6 +13,8 @@ license = { text = "Proprietär" }
 dependencies = [
     "aiohttp>=3.9",
     "numpy>=1.24",
+    # nur für die Quelle „esp32“ (ESP32-C5 über USB-Seriell)
+    "pyserial>=3.5",
 ]
 
 [project.optional-dependencies]

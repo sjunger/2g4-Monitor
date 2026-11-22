@@ -485,10 +485,11 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
               <option value="500000">500 kHz</option><option value="1000000">1 MHz</option>
               <option value="2000000">2 MHz</option>
             </select></label>
-          <label class="field"><span>LNA-Verstärkung (dB)<small>0–40 in 8-dB-Schritten</small></span><select name="sweep.lna_gain_db" id="sel-lna"></select></label>
-          <label class="field"><span>VGA-Verstärkung (dB)<small>0–62 in 2-dB-Schritten</small></span><select name="sweep.vga_gain_db" id="sel-vga"></select></label>
-          <label class="field"><span>Vorverstärker (+11 dB)<small>max. Eingangsleistung ca. −5 dBm</small></span><input name="sweep.amp_enable" type="checkbox" id="amp-cb"></label>
-          <label class="field"><span>Antennenspeisung (Bias-Tee)<small>aus Sicherheitsgründen immer aus</small></span><input type="checkbox" disabled></label>
+          <label class="field" data-src="hackrf"><span>LNA-Verstärkung (dB)<small>0–40 in 8-dB-Schritten</small></span><select name="sweep.lna_gain_db" id="sel-lna"></select></label>
+          <label class="field" data-src="hackrf"><span>VGA-Verstärkung (dB)<small>0–62 in 2-dB-Schritten</small></span><select name="sweep.vga_gain_db" id="sel-vga"></select></label>
+          <label class="field" data-src="hackrf"><span>Vorverstärker (+11 dB)<small>max. Eingangsleistung ca. −5 dBm</small></span><input name="sweep.amp_enable" type="checkbox" id="amp-cb"></label>
+          <label class="field" data-src="hackrf"><span>Antennenspeisung (Bias-Tee)<small>aus Sicherheitsgründen immer aus</small></span><input type="checkbox" disabled></label>
+          <label class="field" data-src="esp32"><span>Verstärkungsstufe ESP32<small>Index der Chip-Tabelle, kein dB; −1 = Mitte</small></span><input name="esp32.gain_index" type="number" min="-1" max="127" step="1"></label>
         </fieldset>
         <fieldset>
           <legend>Anzeige</legend>
@@ -509,11 +510,30 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
           <label class="field"><span>Quelle</span>
             <select name="source.type">
               <option value="hackrf">HackRF (hackrf_sweep)</option>
+              <option value="esp32">ESP32-C5 (ESP-SDR-Firmware)</option>
               <option value="simulator">Simulator (nur zum Testen)</option>
               <option value="replay">Aufzeichnung abspielen</option>
             </select></label>
-          <label class="field"><span>Pfad hackrf_sweep</span><input name="source.hackrf_sweep_path" type="text" spellcheck="false"></label>
-          <label class="field"><span>Seriennummer<small>leer = erstes Gerät</small></span><input name="source.serial" type="text" spellcheck="false"></label>
+          <label class="field" data-src="hackrf"><span>Pfad hackrf_sweep</span><input name="source.hackrf_sweep_path" type="text" spellcheck="false"></label>
+          <label class="field" data-src="hackrf"><span>Seriennummer<small>leer = erstes Gerät</small></span><input name="source.serial" type="text" spellcheck="false"></label>
+          <div data-src="esp32" class="warnbox">ESP32-C5 mit ESP-SDR-Firmware (<code>github.com/ESPARGOS/esp-sdr</code>; einmalig über den Installer von ESP-WebSDR aufspielen).
+            Der Störsucher schickt nur Empfangsbefehle. Laut Firmware-Doku kann aber die interne Funkkalibrierung des Chips beim Start und im Hintergrund kurz senden – der ESP32-C5 ist <b>nicht vollständig funkstill</b>.<br>
+            Empfang getestet 2200–2650 und 5180–5800 MHz; darüber (z. B. 5850–5925 MHz) ungewiss. Momentaufnahmen mit Lücken: sehr kurze Pulse werden eher verpasst als mit dem HackRF.
+            Der Browser-Viewer darf nicht gleichzeitig verbunden sein.</div>
+          <label class="field" data-src="esp32"><span>Serieller Port<small>leer = automatisch suchen</small></span><input name="esp32.port" type="text" spellcheck="false" placeholder="/dev/cu.usbmodem…"></label>
+          <label class="field" data-src="esp32"><span>Abtastrate je Ausschnitt<small>davon ca. 70 % nutzbar</small></span>
+            <select name="esp32.sample_rate_mhz">
+              <option value="80">80 MS/s</option><option value="40">40 MS/s</option><option value="20">20 MS/s</option>
+              <option value="10">10 MS/s</option><option value="8">8 MS/s</option><option value="4">4 MS/s</option>
+            </select></label>
+          <label class="field" data-src="esp32"><span>FFT-Größe</span>
+            <select name="esp32.fft_bins">
+              <option value="256">256</option><option value="512">512</option><option value="1024">1024</option><option value="2048">2048</option>
+            </select></label>
+          <label class="field" data-src="esp32"><span>Analoge Bandbreite (MHz)<small>0 = breiteste Einstellung</small></span><input name="esp32.bandwidth_mhz" type="number" min="0" max="100" step="1"></label>
+          <label class="field" data-src="esp32"><span>Messdauer je Schritt (ms)</span><input name="esp32.dwell_ms" type="number" min="5" max="1000" step="1"></label>
+          <label class="field" data-src="esp32"><span>Detektor<small>Spitzenwert fängt kurze Pulse besser</small></span>
+            <select name="esp32.detector"><option value="mittel">mittlere Leistung</option><option value="max">Spitzenwert</option></select></label>
           <label class="field"><span>Aufzeichnungsdatei</span><input name="source.replay_file" type="text" spellcheck="false"></label>
           <label class="field"><span>Abspieltempo<small>1 = Echtzeit, 0 = ohne Pause</small></span><input name="source.replay_speed" type="number" min="0" max="100" step="0.1"></label>
           <label class="field"><span>Simulator-Störer</span>
@@ -948,7 +968,7 @@ function renderMonitor(mon) {
   bar.style.display = mon.enabled && mon.learning ? 'block' : 'none';
   $('i', bar).style.width = Math.round((mon.learning_progress || 0) * 100) + '%';
 }
-const SOURCE_NAMES = { hackrf: 'HackRF', simulator: 'Simulator', replay: 'Aufzeichnung' };
+const SOURCE_NAMES = { hackrf: 'HackRF', esp32: 'ESP32-C5', simulator: 'Simulator', replay: 'Aufzeichnung' };
 function renderStatus() {
   const chip = $('#st-source'), dot = $('.dot', chip), label = $('b', chip);
   const alert = $('#source-alert');
@@ -976,7 +996,10 @@ function renderStatus() {
   }
   $('#st-sps').textContent = st.state === 'running' ? nf(st.sweeps_per_second, 1) : '0';
   const s = st.settings;
-  $('#st-gain').textContent = `LNA ${s.lna_gain_db} · VGA ${s.vga_gain_db} · Amp ${s.amp_enable ? 'an' : 'aus'}`;
+  const dev = st.device || {};
+  $('#st-gain').textContent = st.source_type === 'esp32'
+    ? (dev.name ? `${dev.name} · Stufe ${dev.gain_index} (${dev.gain_range[0]}–${dev.gain_range[1]}) · ${nf(dev.sample_rate_mhz, 0)} MS/s` : 'ESP32 –')
+    : `LNA ${s.lna_gain_db} · VGA ${s.vga_gain_db} · Amp ${s.amp_enable ? 'an' : 'aus'}`;
   renderMonitor(lastStatus.monitoring || {});
   updateSysinfo();
 }
@@ -1577,6 +1600,7 @@ async function loadSettings() {
       if (el.type === 'checkbox') el.checked = !!v; else el.value = v ?? '';
     }
     renderExclusions(cfg.monitor.exclusions || []);
+    showSourceFields();
     loadStorageInfo();
     renderNetInfo();
     updateSysinfo();
@@ -1626,7 +1650,8 @@ $('#settings-form').onsubmit = async e => {
   const msg = $('#settings-msg');
   const changes = collectChanges();
   if (!Object.keys(changes).length) { msg.className = 'msg'; msg.textContent = 'Keine Änderungen.'; return; }
-  const gainChanged = changes.sweep && ['lna_gain_db', 'vga_gain_db', 'amp_enable'].some(k => k in changes.sweep);
+  const gainChanged = (changes.sweep && ['lna_gain_db', 'vga_gain_db', 'amp_enable'].some(k => k in changes.sweep)) ||
+    (changes.esp32 && 'gain_index' in changes.esp32);
   if (gainChanged && loadedConfig.monitor.enabled &&
       !confirm(`Während der Überwachung bleibt die Verstärkung fest.\nEine Änderung verwirft die Grundlinie und startet eine neue Lernphase (${loadedConfig.monitor.learning_minutes} min).\n\nFortfahren?`)) return;
   const r = await fetch('/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) });
@@ -1634,6 +1659,12 @@ $('#settings-form').onsubmit = async e => {
   if (r.ok) { msg.className = 'msg ok'; msg.textContent = 'Gespeichert. ' + (body.notes || []).join(' '); loadSettings(); }
   else { msg.className = 'msg err'; msg.textContent = body.error || 'Fehler beim Speichern.'; }
 };
+// Felder nur für die gewählte Quelle zeigen (HackRF-Verstärkung, ESP32-Einstellungen)
+function showSourceFields() {
+  const type = $('[name="source.type"]').value;
+  for (const el of $$('#settings-form [data-src]')) el.style.display = el.dataset.src === type ? '' : 'none';
+}
+$('[name="source.type"]').addEventListener('change', showSourceFields);
 $('#settings-reload').onclick = () => { $('#settings-msg').textContent = ''; loadSettings(); };
 $('[name="sweep.bin_width_hz"]').onchange = e => { $('#bw-hint').textContent = `tatsächlich ≈ ${nf(hackrfBinWidth(+e.target.value) / 1e3, 2)} kHz`; };
 // Vorverstärker: Warnhinweis vor dem Einschalten
@@ -1891,7 +1922,8 @@ async function showEvent(id) {
     ['Ø über Grundlinie', `+${nf(ev.mean_excess_db)} dB`],
     ['Tastverhältnis', `${nf(ev.duty_cycle * 100, 0)} %`],
     ['Spitzenzeitpunkt', ev.peak_ts ? fmtTime.format(new Date(ev.peak_ts * 1000)) : '–'],
-    ['Verstärkung', `LNA ${ev.gain.lna_gain_db} · VGA ${ev.gain.vga_gain_db} · Amp ${ev.gain.amp_enable ? 'an' : 'aus'}`],
+    ['Verstärkung', ev.gain.lna_gain_db === -1 ? `ESP32-Stufe ${ev.gain.vga_gain_db}`
+      : `LNA ${ev.gain.lna_gain_db} · VGA ${ev.gain.vga_gain_db} · Amp ${ev.gain.amp_enable ? 'an' : 'aus'}`],
     ['Zuteilung', ev.non_eu ? `<span class="tag-noneu" style="margin:0">nicht EU</span> ${ev.non_eu}` : 'innerhalb der EU-Zuteilung'],
     ['Kanäle', channelsAt(ev.f_center_mhz).join(', ') || '–'],
     ['Vermutung', ev.guesses.length ? ev.guesses.map(g => `<span class="tag-guess" style="margin:0">${g.signal_type}</span> ${g.detail} (${Math.round(g.confidence * 100)} %, Vermutung)`).join('<br>') : '–'],

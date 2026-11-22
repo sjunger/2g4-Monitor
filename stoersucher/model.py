@@ -132,6 +132,8 @@ class SourceStatus:
     last_sweep_at: float | None = None
     settings: SweepSettings = field(default_factory=SweepSettings)
     since: float = field(default_factory=time.time)
+    #: Angaben zum Gerät, soweit die Quelle sie kennt (z. B. ESP32: Name, Port, Firmware)
+    device: dict = field(default_factory=dict)
 
     @property
     def connected(self) -> bool:
@@ -151,6 +153,7 @@ class SourceStatus:
             "reconnects": self.reconnects,
             "last_sweep_at": self.last_sweep_at,
             "since": self.since,
+            "device": self.device,
             "settings": {
                 "freq_min_mhz": s.freq_min_mhz,
                 "freq_max_mhz": s.freq_max_mhz,

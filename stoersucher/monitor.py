@@ -49,6 +49,7 @@ class Monitor:
                  on_occupancy: Callable[[str, Occupancy], None] | None = None):
         self.cfg = cfg
         self.gain_key = gain_key
+        self._device = ""   # Dateizusatz der Grundlinie je Gerät, gesetzt mit dem Raster
         self.on_event = on_event or (lambda kind, ev: None)
         self.on_baseline = on_baseline or (lambda levels: None)
         self.on_notice = on_notice or (lambda text, level: None)
@@ -87,7 +88,7 @@ class Monitor:
         if self.axis is None:
             return data / "baseline.npz"
         a = self.axis
-        return data / f"baseline_{a.start_hz / 1e6:.0f}-{a.stop_hz / 1e6:.0f}_{a.bin_width_hz:.0f}.npz"
+        return data / f"baseline_{self._device}{a.start_hz / 1e6:.0f}-{a.stop_hz / 1e6:.0f}_{a.bin_width_hz:.0f}.npz"
 
     @property
     def legacy_baseline_path(self) -> Path:
@@ -197,6 +198,8 @@ class Monitor:
         self.save()  # Grundlinie des bisherigen Bands sichern (z. B. beim Bandwechsel)
         self._end_occupancies()
         self.axis = axis
+        # andere Geräte haben andere Pegel: eigene Datei je Gerät (HackRF ohne Zusatz wie bisher)
+        self._device = "esp32_" if self.cfg["source"]["type"] == "esp32" else ""
         self.excluded = exclusion_mask(axis, self.params["exclusions"])
         self.baseline = self._new_baseline(axis)
         self._new_occupancy_tracker()
