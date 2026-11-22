@@ -33,7 +33,7 @@ Eine Vorlage mit allen Werten: [`stoersucher.example.toml`](../stoersucher.examp
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
-| `band` | `"2g4"` | `"2g4"` (2400–2500 MHz, 250 kHz) oder `"5g"` (5150–5925 MHz, 1 MHz) setzt Bereich und Auflösung; `"eigen"` = frei eingestellt. Wer Bereich/Auflösung von Hand ändert, erhält automatisch `"eigen"` |
+| `band` | `"2g4"` | `"2g4"` (2400–2500 MHz, 250 kHz), `"5g"` (5150–5925 MHz, 1 MHz), `"13cm"` (Amateurfunk 2320–2450 MHz, 250 kHz) oder `"6cm"` (Amateurfunk 5650–5850 MHz, 250 kHz) setzt Bereich und Auflösung; `"eigen"` = frei eingestellt. Wer Bereich/Auflösung von Hand ändert, erhält automatisch `"eigen"` |
 | `freq_min_mhz` / `freq_max_mhz` | `2400` / `2500` | Frequenzbereich (ganze MHz) |
 | `bin_width_hz` | `250000` | gewünschte Auflösung; hackrf_sweep rundet (250 kHz → 238,095 kHz) |
 | `lna_gain_db` | `16` | LNA‑Verstärkung 0–40 dB in 8‑dB‑Schritten |

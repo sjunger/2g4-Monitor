@@ -48,6 +48,13 @@ BANDS: dict[str, Band] = {
                "EU-WLAN 5150–5350 und 5470–5725 MHz, SRD 5725–5875 MHz, "
                "erweitert (nicht EU) bis 5925 MHz; ca. 10 Sweeps/s, Antenne für 5 GHz erforderlich",
                [NonEuZone(5875, 5925, "erweiterter Bereich, nicht EU (z. B. US UNII-4)")]),
+    # Amateurfunk (Deutschland, sekundär). Keine nicht-EU-Zonen: die Kennzeichnung gilt nur
+    # für ISM/WLAN; überlappende Bereiche (z. B. 2400–2450 MHz) behalten die Zonen von „2g4“.
+    "13cm": Band("13cm", "13 cm", 2320, 2450, 250_000, ["afu13", "qo100", "wifi"],
+                 "Amateurfunk 2320–2450 MHz (sekundär), Satelliten ab 2400 MHz; Bandplan DARC 06/2015"),
+    "6cm": Band("6cm", "6 cm", 5650, 5850, 250_000, ["afu6", "wifi5", "video58"],
+                "Amateurfunk 5650–5850 MHz (sekundär); Bandplan DARC 11/2023. "
+                "ESP32-C5: Empfang oberhalb 5800 MHz ungewiss"),
 }
 
 DEFAULT_BAND = "2g4"

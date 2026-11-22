@@ -8,7 +8,7 @@ import pytest
 
 from stoersucher import config as config_mod
 from stoersucher.bands import BANDS, band_range, detect_band
-from stoersucher.channels import get_plan
+from stoersucher.channels import get_plan, get_plans
 from stoersucher.engine import Engine
 from stoersucher.model import FrequencyAxis, Sweep, SweepSettings
 from stoersucher.monitor import Monitor
@@ -49,7 +49,8 @@ def test_kanalraster_5ghz():
     assert len(ext) == 1 and (ext[0].f_low_mhz, ext[0].f_high_mhz) == (5875, 5925)
     video = get_plan("video58").channels
     assert len(video) == 40 and {c.lane for c in video} == {0, 1, 2, 3, 4}
-    assert all(set(BANDS[b].plans) <= {"wifi", "bluetooth", "zigbee", "qo100", "reg24", "video24", "wifi5", "reg5", "video58"} for b in BANDS)
+    known = {p.id for p in get_plans()}
+    assert all(set(BANDS[b].plans) <= known for b in BANDS)
 
 
 def test_simulator_5ghz():
@@ -118,3 +119,39 @@ async def test_bandwechsel_ueber_engine(tmp_path):
         assert e.axis.num_bins == 775 and e.axis.start_hz == 5150e6
     finally:
         await e.stop()
+
+
+def test_amateurfunkbaender():
+    b13, b6 = BANDS["13cm"], BANDS["6cm"]
+    assert (b13.f_min_mhz, b13.f_max_mhz) == (2320, 2450) and (b6.f_min_mhz, b6.f_max_mhz) == (5650, 5850)
+    assert detect_band(2320, 2450, 250_000) == "13cm" and detect_band(5650, 5850, 250_000) == "6cm"
+    assert band_range("6cm") == (5650, 5850)
+    assert not b13.non_eu and not b6.non_eu          # Kennzeichnung „nicht EU“ nur für ISM/WLAN
+    cfg = config_mod.load(None)
+    cfg.update({"sweep": {"band": "6cm"}})
+    assert (cfg["sweep"]["freq_min_mhz"], cfg["sweep"]["freq_max_mhz"], cfg["sweep"]["bin_width_hz"]) == (5650, 5850, 250_000)
+
+
+def test_bandplaene_amateurfunk():
+    for plan_id, lo, hi in (("afu13", 2320, 2450), ("afu6", 5650, 5850)):
+        chans = get_plan(plan_id).channels
+        assert all(lo <= c.f_low_mhz < c.f_high_mhz <= hi for c in chans), plan_id
+        # Zuweisung (Spur 0) deckt das Band lückenlos und überlappungsfrei ab
+        zw = sorted((c.f_low_mhz, c.f_high_mhz) for c in chans if c.lane == 0)
+        assert zw[0][0] == lo and zw[-1][1] == hi
+        assert all(a[1] == b[0] for a, b in zip(zw, zw[1:])), plan_id
+        # innerhalb einer Spur keine Überlappungen
+        for lane in {c.lane for c in chans}:
+            seg = sorted((c.f_low_mhz, c.f_high_mhz) for c in chans if c.lane == lane)
+            assert all(a[1] <= b[0] for a, b in zip(seg, seg[1:])), (plan_id, lane)
+    by13 = {c.label: c for c in get_plan("afu13").channels}
+    assert by13["SSB"].f_low_mhz <= 2320.2 <= by13["SSB"].f_high_mhz
+    afu6 = get_plan("afu6").channels
+    assert any(c.f_low_mhz <= 5760.2 <= c.f_high_mhz and c.highlight for c in afu6)
+    assert len([c for c in afu6 if c.label.startswith("BB ")]) == 17
+
+
+def test_esp32_abstimmschritte_amateurfunk():
+    from stoersucher.sources.esp32_sdr import TuningPlan
+    assert TuningPlan(2320, 2450, 40_000_000).steps == 6
+    assert TuningPlan(5650, 5850, 40_000_000).steps == 8

@@ -6,7 +6,7 @@ Empfänger. Die Bänder sind umschaltbar. Als günstige Alternative lässt sich 
 **ESP32‑C5** mit der ESP‑SDR‑Firmware als Empfänger nutzen (siehe
 [ESP32‑C5 als Empfänger](#esp32c5-als-empfänger)).
 
-> **Version 1.5.2** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.6.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
@@ -20,11 +20,16 @@ kalibrierten dBm.
 **Live‑Ansicht (Stufe 1)**
 - Spektrum mit aktueller Kurve, gleitendem Mittelwert und Max‑Hold, Wasserfall der
   letzten Minuten
-- Bandumschalter **2,4 GHz / 5 GHz** (eigene Bereiche ebenfalls möglich)
+- Bandumschalter **2,4 GHz / 5 GHz / 13 cm / 6 cm** (eigene Bereiche ebenfalls möglich)
 - einblendbare Kanalraster – 2,4 GHz: WLAN 1–13, Bluetooth (BLE‑Advertising
   hervorgehoben), Zigbee 11–26, QO‑100‑Uplink; 5 GHz: WLAN 36–177 mit DFS/SRD‑Hinweisen,
   EU‑Bereiche, Funkvideo 5,8 GHz (Bänder A/B/E/F/R); **nicht in der EU zugeteilte
   Bereiche sind gekennzeichnet**
+- **Amateurfunk:** Ansichten für das 13‑cm‑Band (2320–2450 MHz) und das 6‑cm‑Band
+  (5650–5850 MHz) mit Bandplan‑Raster nach DARC (Stand 06/2015 bzw. 11/2023):
+  Schmalband mit Aktivitätszentren (2320,200 / 5760,200 MHz), Baken, Relais, ATV,
+  Digital/HAMNET, Satelliten, 10‑MHz‑Breitbandkanäle (6 cm). Beide Bänder sind in
+  Deutschland sekundär zugewiesen; eine Kennzeichnung „nicht EU“ gibt es dort nicht
 - Marker, Cursor mit Kanalzuordnung, Zoom (Maus, Mausrad, zwei Finger), Standbild
 
 **Nicht zugelassene Geräte aufspüren**

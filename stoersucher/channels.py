@@ -162,6 +162,63 @@ def _qo100() -> ChannelPlan:
     return ChannelPlan("qo100", "QO-100 Uplink", "#f59e0b", chans, "Amateurfunk-Satellit, 2400,000–2409,500 MHz")
 
 
+def _afu13() -> ChannelPlan:
+    """Amateurfunk 13 cm nach DARC-Bandplan (Stand 06/2015, IARU-R1 VHF-Handbuch)."""
+    z, n, h = 0, 1, 2   # Spuren: Zuweisung, Nutzung, HAMNET
+    chans = [
+        Channel("Schmalband", 2320.000, 2322.000, lane=z, highlight=True, note="2700 Hz max."),
+        Channel("Alle Sendearten", 2322.000, 2400.000, lane=z),
+        Channel("Satelliten", 2400.000, 2450.000, lane=z, note="gemäß besonderem Bandplan (QO-100)"),
+        Channel("EME/CW", 2320.000, 2320.150, lane=n, note="500 Hz, CW exklusiv; PSK31 2320,138"),
+        Channel("SSB", 2320.150, 2320.800, lane=n, highlight=True, note="CW/SSB, Zentrum der Aktivität 2320,200"),
+        Channel("Baken", 2320.800, 2320.990, lane=n, note="1000 Hz; länderabhängig auch 2320,750–2320,800"),
+        Channel("Relais-Eingabe", 2321.000, 2322.000, lane=n, note="FM und Digital Voice, 20 kHz, R12–R14"),
+        Channel("ATV Empfang", 2322.000, 2355.000, lane=n, note="ATV 16 MHz"),
+        Channel("Digital Simplex", 2355.000, 2357.000, lane=n),
+        Channel("Digital Duplex", 2357.000, 2365.000, lane=n, note="Link und Einstiege, +35 MHz Ablage"),
+        Channel("Relais-Ausgabe", 2365.000, 2370.000, lane=n, note="FM und Digital Voice, 20 kHz, R12–R14"),
+        Channel("D-ATV / ATV Senden", 2370.000, 2392.000, lane=n, note="D-ATV ±3 MHz um 2370; ATV 16 MHz, nicht überall möglich"),
+        Channel("Digital Duplex", 2392.000, 2400.000, lane=n, note="Link und Einstiege, −35 MHz Ablage"),
+        Channel("ATV Senden", 2427.000, 2443.000, lane=n, note="nur solange kein Satellitenbetrieb stattfindet"),
+        Channel("HAMNET 2362", 2359.500, 2364.500, lane=h),
+        Channel("HAMNET 2392", 2389.500, 2394.500, lane=h),
+        Channel("HAMNET 2397", 2394.500, 2399.500, lane=h),
+    ]
+    return ChannelPlan("afu13", "Amateurfunk 13 cm", "#a855f7", chans,
+                       "DARC-Bandplan 13 cm (Stand 06/2015), Zuweisung sekundär; Zeilen: Zuweisung, Nutzung, HAMNET")
+
+
+def _afu6() -> ChannelPlan:
+    """Amateurfunk 6 cm nach DARC-Bandplan (Stand 11/2023)."""
+    z, a, b, w = 0, 1, 2, 3   # Spuren: Zuweisung, ATV, Nutzung, Breitbandkanäle
+    chans = [
+        Channel("Satelliten aufwärts", 5650.000, 5668.000, lane=z),
+        Channel("Schmalband", 5668.000, 5670.000, lane=z, highlight=True, note="2,7 kHz; Satelliten 5668,200"),
+        Channel("Digital", 5670.000, 5700.000, lane=z, note="digitale Sendearten"),
+        Channel("ATV", 5700.000, 5720.000, lane=z),
+        Channel("Alle Sendearten", 5720.000, 5760.000, lane=z),
+        Channel("Schmalband", 5760.000, 5762.000, lane=z, highlight=True,
+                note="2,7 kHz; Zentrum der Aktivität 5760,200; Baken 5760,750–5761,000"),
+        Channel("Alle Sendearten", 5762.000, 5790.000, lane=z),
+        Channel("ATV", 5790.000, 5810.000, lane=z),
+        Channel("Digital", 5810.000, 5830.000, lane=z, note="digitale Sendearten"),
+        Channel("Satelliten abwärts", 5830.000, 5850.000, lane=z),
+        Channel("TX ATV 5712", 5703.000, 5721.000, lane=a, note="ATV 18 MHz"),
+        Channel("TX ATV 5735", 5726.000, 5744.000, lane=a, note="ATV 18 MHz"),
+        Channel("RX ATV 5772", 5763.000, 5781.000, lane=a, note="ATV 18 MHz"),
+        Channel("RX ATV 5795", 5786.000, 5804.000, lane=a, note="ATV 18 MHz"),
+        Channel("Digital Simplex", 5690.000, 5700.000, lane=b),
+        Channel("Link ATV 5740", 5731.000, 5749.000, lane=b, note="ATV 18 MHz"),
+        Channel("Link ATV 5800", 5791.000, 5809.000, lane=b, note="ATV 18 MHz"),
+    ]
+    for f in (5655, 5665, 5675, 5685, 5695, 5705, 5715, 5725, 5735, 5745, 5755, 5775, 5785, 5795, 5805, 5815, 5825):
+        note = "Breitband, max. 10 MHz" + (" – Schutzkanal zum Schmalband, nur im Notfall" if f == 5755 else "")
+        chans.append(Channel(f"BB {f}", f - 5, f + 5, lane=w, note=note))
+    return ChannelPlan("afu6", "Amateurfunk 6 cm", "#a855f7", chans,
+                       "DARC-Bandplan 6 cm (Stand 11/2023), Zuweisung sekundär; "
+                       "Zeilen: Zuweisung, ATV, Nutzung, Breitbandkanäle 10 MHz")
+
+
 _PLANS: dict[str, ChannelPlan] = {}
 
 
@@ -177,5 +234,6 @@ def get_plan(plan_id: str) -> ChannelPlan:
     return _PLANS[plan_id]
 
 
-for _p in (_wifi(), _bluetooth(), _zigbee(), _qo100(), _reg24(), _video24(), _wifi5(), _reg5(), _video58()):
+for _p in (_wifi(), _bluetooth(), _zigbee(), _qo100(), _reg24(), _video24(), _wifi5(), _reg5(), _video58(),
+           _afu13(), _afu6()):
     register_plan(_p)

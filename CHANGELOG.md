@@ -6,6 +6,22 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.6.0] – 2026-11-22
+
+### Hinzugefügt
+- **Amateurfunkbänder 13 cm und 6 cm** im Bandumschalter (Live, Verlauf, Ereignisfilter,
+  Einstellungen): 2320–2450 MHz und 5650–5850 MHz, je 250 kHz.
+- Kanalraster **„Amateurfunk 13 cm“** nach DARC‑Bandplan (Stand 06/2015): Zuweisung
+  (Schmalband, alle Sendearten, Satelliten), Nutzung (EME/CW, SSB mit Zentrum 2320,200,
+  Baken, Relais‑Ein/Ausgabe, ATV, Digital Simplex/Duplex, D‑ATV) und HAMNET.
+- Kanalraster **„Amateurfunk 6 cm“** nach DARC‑Bandplan (Stand 11/2023): Zuweisung
+  (Satelliten auf/ab, Schmalband 5668/5760 MHz, Digital, ATV, alle Sendearten), ATV‑ und
+  Link‑Kanäle, Digital Simplex sowie die 10‑MHz‑Breitbandkanäle 5655 … 5825 MHz.
+- Mit dem ESP32‑C5: 13 cm in 6, 6 cm in 8 Abstimmschritten; Hinweis, dass der Empfang
+  des C5 oberhalb 5800 MHz ungewiss ist.
+- Tests für Bänder, Raster (lückenlose Zuweisung, keine Überlappung je Zeile) und
+  Abstimmschritte.
+
 ## [1.5.2] – 2026-11-22
 
 ### Behoben
@@ -418,6 +434,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.6.0]: ./
 [1.5.2]: ./
 [1.5.1]: ./
 [1.5.0]: ./

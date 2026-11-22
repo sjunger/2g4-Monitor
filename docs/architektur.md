@@ -320,6 +320,10 @@ neuen. Jede Grundlinie liegt in einer eigenen Datei
 `baseline_<von>-<bis>_<binbreite>.npz`. Die Historie speichert das Raster je Minute; der
 Verlauf filtert nach Band (`/api/history?band=…`).
 
+Vorhanden: `2g4`, `5g` sowie die Amateurfunkbänder `13cm` (Raster `afu13`) und `6cm`
+(Raster `afu6`) nach den DARC‑Bandplänen. Die Amateurfunkbänder haben keine
+„nicht EU“‑Zonen; Bereiche, die sich mit `2g4` überschneiden, behalten dessen Zonen.
+
 Neues Band: Eintrag in `BANDS` ergänzen, z. B. 868 MHz:
 
 ```python

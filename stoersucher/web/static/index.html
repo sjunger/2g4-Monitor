@@ -284,7 +284,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
     <div class="toolbar">
       <div class="group">
         <span class="lbl">Band</span>
-        <div class="seg" id="band-seg"><button data-band="2g4">2,4 GHz</button><button data-band="5g">5 GHz</button></div>
+        <div class="seg" id="band-seg"><button data-band="2g4">2,4 GHz</button><button data-band="5g">5 GHz</button><button data-band="13cm" title="Amateurfunk 2320–2450 MHz">13 cm</button><button data-band="6cm" title="Amateurfunk 5650–5850 MHz">6 cm</button></div>
         <span class="lbl" id="band-custom" style="display:none">eigener Bereich</span>
       </div>
       <div class="group">
@@ -367,7 +367,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
       <div class="group">
         <span class="lbl">Zeitraum</span>
         <select class="sm" id="evf-band" aria-label="Band">
-          <option value="all">alle Bänder</option><option value="2g4">2,4 GHz</option><option value="5g">5 GHz</option>
+          <option value="all">alle Bänder</option><option value="2g4">2,4 GHz</option><option value="5g">5 GHz</option><option value="13cm">13 cm</option><option value="6cm">6 cm</option>
         </select>
         <select class="sm" id="evf-period">
           <option value="3600">letzte Stunde</option><option value="86400">letzte 24 h</option>
@@ -431,7 +431,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
   <!-- ================= VERLAUF ================= -->
   <section class="tab" id="tab-history" role="tabpanel">
     <div class="toolbar">
-      <div class="seg" id="hist-band"><button data-band="2g4">2,4 GHz</button><button data-band="5g">5 GHz</button></div>
+      <div class="seg" id="hist-band"><button data-band="2g4">2,4 GHz</button><button data-band="5g">5 GHz</button><button data-band="13cm">13 cm</button><button data-band="6cm">6 cm</button></div>
       <div class="seg" id="hist-range">
         <button data-r="hour">Stunde</button><button data-r="day">Tag</button><button data-r="week">Woche</button>
       </div>
@@ -475,6 +475,8 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
             <select name="sweep.band">
               <option value="2g4">2,4 GHz (2400–2500 MHz)</option>
               <option value="5g">5 GHz (5150–5925 MHz)</option>
+              <option value="13cm">13 cm Amateurfunk (2320–2450 MHz)</option>
+              <option value="6cm">6 cm Amateurfunk (5650–5850 MHz)</option>
               <option value="eigen">eigener Bereich</option>
             </select></label>
           <label class="field"><span>Frequenz von (MHz)</span><input name="sweep.freq_min_mhz" type="number" min="1" max="7249" step="1" required></label>
@@ -681,7 +683,7 @@ const COOKIE_MAX_AGE = 7 * 24 * 3600; // 7 Tage
 const DEFAULT_UI = {
   tab: 'live', theme: 'auto',
   show: { cur: true, avg: true, max: true, base: true, occ: true },
-  grids: { wifi: true, bluetooth: false, zigbee: false, qo100: false, reg24: true, video24: false, wifi5: true, reg5: true, video58: false },
+  grids: { wifi: true, bluetooth: false, zigbee: false, qo100: false, reg24: true, video24: false, wifi5: true, reg5: true, video58: false, afu13: true, afu6: true },
   zoom: null, yMin: -100, yMax: -20, wfAuto: true, wfMin: -90, wfMax: -40,
   evf: { band: 'all', period: '86400', fmin: '', fmax: '', mindur: '', minpeak: '', noneu: false },
   hist: { range: 'day', kind: 'max', events: true, band: '' }, hourly: { days: 30, weekday: false },
@@ -1077,7 +1079,7 @@ for (const btn of $$('#band-seg button')) btn.onclick = async () => {
   const body = await r.json().catch(() => ({}));
   if (!r.ok) { toast(body.error || 'Band konnte nicht umgeschaltet werden', 'err'); return; }
   ui.zoom = null; saveUi();
-  if (b === '5g') toast('5 GHz: ca. 10 Sweeps/s. Für brauchbare Pegel eine 5-GHz-taugliche Antenne verwenden.', 'info', 9000);
+  if (b === '5g' || b === '6cm') toast('5 GHz: Für brauchbare Pegel eine 5-GHz-taugliche Antenne verwenden.', 'info', 9000);
 };
 
 /* ---------------- Hilfen fürs Zeichnen ---------------- */

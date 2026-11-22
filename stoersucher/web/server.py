@@ -15,10 +15,10 @@ REST-API:
     GET  /api/events.csv     dieselben Filter als CSV (Semikolon, Dezimalkomma)
     GET  /api/events/{id}    ein Ereignis mit Spektrum-Schnappschuss
     POST /api/monitor/relearn  Grundlinie neu lernen
-    GET  /api/history        Heatmap: range (hour|day|week), end (Unix-Zeit), kind (max|mean), band (2g4|5g)
+    GET  /api/history        Heatmap: range (hour|day|week), end (Unix-Zeit), kind (max|mean), band (2g4|5g|13cm|6cm)
     GET  /api/stats/hourly   Ereignisse je Tagesstunde: days, Filter wie /api/events
     GET  /api/storage        Datenbank-Statistik
-    GET  /api/occupancy      Dauerbelegungen: band (2g4|5g, Standard: aktuelles Band), days (Standard 7)
+    GET  /api/occupancy      Dauerbelegungen: band (2g4|5g|13cm|6cm, Standard: aktuelles Band), days (Standard 7)
     GET  /api/raw.txt        Rohdaten-Ringpuffer im Format von hackrf_sweep
 WebSocket:
     GET  /ws                 Live-Daten (JSON-Text und Binärrahmen, siehe engine.py)
