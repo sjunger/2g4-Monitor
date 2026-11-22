@@ -123,10 +123,11 @@ class Client:
 
 
 def gain_key(cfg: Config) -> tuple:
-    """Kennung der Verstärkung für die Grundlinie. Beim ESP32 zählt nur seine feste
-    Verstärkungsstufe (erste Stelle -1: kommt beim HackRF nicht vor)."""
+    """Kennung der Verstärkung für die Grundlinie. Beim ESP32 zählen seine feste
+    Verstärkungsstufe und die Abtastrate (beide ändern den Rauschboden; erste Stelle -1:
+    kommt beim HackRF nicht vor)."""
     if cfg["source"]["type"] == "esp32":
-        return (-1, int(cfg["esp32"]["gain_index"]), False)
+        return (-1, int(cfg["esp32"]["gain_index"]), int(cfg["esp32"]["sample_rate_mhz"]))
     return SweepSettings.from_config(cfg["sweep"]).gain_key
 
 
@@ -190,7 +191,7 @@ class Engine:
     def _on_source_status(self, st: SourceStatus) -> None:
         # ESP32: in Ereignissen die tatsächlich genutzte Verstärkungsstufe zeigen
         if st.source_type == "esp32" and "gain_index" in st.device:
-            self.monitor.event_gain = (-1, int(st.device["gain_index"]), False)
+            self.monitor.event_gain = (-1, int(st.device["gain_index"]), int(st.device.get("sample_rate_mhz", 0)))
         self.broadcast_json(self.status_message())
 
     async def _stop_source(self) -> None:

@@ -52,13 +52,14 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         # ESP32-C5 mit ESP-SDR-Firmware (ESPARGOS). Serieller Port, leer = automatisch suchen
         # (macOS z. B. "/dev/cu.usbmodem…", Linux "/dev/ttyACM0", Windows "COM5")
         "port": "",
-        # Abtastrate je Ausschnitt (MS/s): 80, 40, 20, 10, 8 oder 4; nutzbar sind davon ca. 70 %
-        "sample_rate_mhz": 40,
+        # Abtastrate je Ausschnitt (MS/s): 80, 40, 20, 10, 8 oder 4. 80 = wenigste Abstimmschritte
+        # und keine Faltung starker Nachbarsignale in den Ausschnitt (ab 1.6.1 Standard)
+        "sample_rate_mhz": 80,
         # FFT-Größe je Ausschnitt: 256, 512, 1024 oder 2048
         "fft_bins": 512,
         # feste Verstärkungsstufe (Index der Chip-Tabelle, kein dB); -1 = Mitte des Bereichs
         "gain_index": -1,
-        # analoge Bandbreite in MHz (0 = breiteste Einstellung)
+        # analoge Bandbreite in MHz (zweiseitig); 0 = automatisch passend zur Abtastrate
         "bandwidth_mhz": 0,
         # Messdauer je Abstimmfrequenz (ms)
         "dwell_ms": 20,

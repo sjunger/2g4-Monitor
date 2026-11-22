@@ -6,7 +6,7 @@ Empfänger. Die Bänder sind umschaltbar. Als günstige Alternative lässt sich 
 **ESP32‑C5** mit der ESP‑SDR‑Firmware als Empfänger nutzen (siehe
 [ESP32‑C5 als Empfänger](#esp32c5-als-empfänger)).
 
-> **Version 1.6.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.6.1** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
@@ -224,9 +224,16 @@ also nicht vollständig funkstill. Darauf hat diese Software keinen Einfluss.
 
 **Was anders ist als beim HackRF:**
 
-- Ein Ausschnitt ist höchstens so breit wie die Abtastrate (Standard 40 MS/s, davon ca.
-  70 % nutzbar). Für ein Band wird nacheinander abgestimmt: 2,4 GHz in 4 Schritten, 5 GHz
-  in etwa 31 Schritten. Ein Durchlauf dauert daher deutlich länger.
+- Ein Ausschnitt ist höchstens so breit wie die Abtastrate. Standard sind 80 MS/s mit
+  automatisch passender analoger Bandbreite (48 MHz); nutzbar sind davon ca. 43 MHz. Für ein
+  Band wird nacheinander abgestimmt: 2,4 GHz und 13 cm in 3 Schritten (ca. 0,1 s je
+  Durchlauf), 5 GHz in 20 Schritten (ca. 1,2 s).
+- **Faltung:** Ist die analoge Bandbreite breiter als die Abtastrate erlaubt, falten sich
+  starke Nachbarsignale um die Abtastrate in den Ausschnitt und erscheinen als
+  Scheinsignale (gemessen bei 40 MS/s und breitester Einstellung: Bluetooth 2402 MHz
+  erschien mit +26 dB bei 2362 MHz). Deshalb ist `esp32.bandwidth_mhz = 0` jetzt
+  „automatisch“. Der Spiegelabstand des Chips liegt bei etwa 27–29 dB; sehr starke Signale
+  können daher schwach gespiegelt um die Abstimmfrequenz erscheinen.
 - Der C5 nimmt Momentaufnahmen mit Lücken auf. Sehr kurze Pulse werden eher verpasst; der
   Detektor „Spitzenwert“ (`esp32.detector = "max"`) hilft dabei.
 - Empfang laut Hersteller getestet 2200–2650 MHz und 5180–5800 MHz. Darüber, also auch im

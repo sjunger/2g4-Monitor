@@ -46,17 +46,17 @@ Eine Änderung der Verstärkung startet bei aktiver Überwachung eine neue Lernp
 
 Beim ESP32 gelten `lna_gain_db`, `vga_gain_db` und `amp_enable` nicht; Bereich, Band und
 Bin‑Breite schon. Die Bin‑Breite ist mindestens die Auflösung des Chips
-(Abtastrate / FFT‑Größe, z. B. 40 MS/s / 512 = 78 kHz).
+(Abtastrate / FFT‑Größe, z. B. 80 MS/s / 512 = 156 kHz).
 
 ## `[esp32]` – ESP32‑C5 (ab Version 1.5.0, `config_version` 4)
 
 | Schlüssel | Standard | Bedeutung |
 |---|---|---|
 | `port` | `""` | serieller Port, leer = automatisch suchen (macOS `/dev/cu.usbmodem…`, Linux `/dev/ttyACM0`, Windows `COM5`) |
-| `sample_rate_mhz` | `40` | Abtastrate je Ausschnitt: 80, 40, 20, 10, 8 oder 4 MS/s; davon ca. 70 % nutzbar. Größer = weniger Abstimmschritte |
+| `sample_rate_mhz` | `80` | Abtastrate je Ausschnitt: 80, 40, 20, 10, 8 oder 4 MS/s. Nutzbar sind 70 % davon, höchstens 90 % der analogen Bandbreite. 80 = wenigste Abstimmschritte und keine Faltung (empfohlen); 4 MS/s ist zu schmal. Eine Änderung startet eine neue Lernphase |
 | `fft_bins` | `512` | FFT‑Größe: 256, 512, 1024 oder 2048 |
 | `gain_index` | `-1` | feste Verstärkungsstufe (Index der Chip‑Tabelle, kein dB); −1 = Mitte des Bereichs. Eine Änderung startet eine neue Lernphase |
-| `bandwidth_mhz` | `0` | analoge Bandbreite in MHz, 0 = breiteste Einstellung |
+| `bandwidth_mhz` | `0` | analoge Bandbreite (zweiseitig) in MHz; 0 = automatisch ≈ 70 % der Abtastrate (40 MS/s → 28 MHz, 80 MS/s → 48 MHz). Feste Werte 11–48 MHz; zu breit lässt Nachbarsignale in den Ausschnitt falten |
 | `dwell_ms` | `20` | Messdauer je Abstimmfrequenz in ms (5–1000) |
 | `detector` | `"mittel"` | `"mittel"` (mittlere Leistung) oder `"max"` (Spitzenwert, fängt kurze Pulse besser) |
 

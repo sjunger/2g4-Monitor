@@ -41,6 +41,8 @@ BAUD_RATE = 2_000_000          # Standard der Firmware (UART); bei nativem USB o
 REPLY_TIMEOUT_S = 3.0
 #: nutzbarer Anteil eines Ausschnitts (Ränder: Analogfilter und Spiegelungen)
 USABLE_FRACTION = 0.7
+#: Anteil der analogen Bandbreite, der als flach genug gilt (am Rand fällt der Filter ab)
+FILTER_FLAT_FRACTION = 0.9
 #: Abstimmfrequenzen wechseln je Durchlauf um diesen Versatz – ein Träger genau auf der
 #: Abstimmfrequenz (dort korrigiert die Firmware den Gleichanteil) wird so jedes zweite Mal erfasst
 LO_SHIFT_MHZ = 1
@@ -352,6 +354,28 @@ class Esp32Client:
 # --- Abstimmplan und Zusammensetzen ----------------------------------------------
 
 
+def auto_bandwidth(rate_mhz: float, bw_range: list[int] | None) -> int | None:
+    """Analoge Bandbreite (zweiseitig, MHz) passend zur Abtastrate.
+
+    Die breiteste Einstellung (ca. 48 MHz) lässt bei 40 MS/s Signale bis ±24 MHz durch; alles
+    jenseits von ±20 MHz faltet sich um die Abtastrate in den Ausschnitt (gemessen: Bluetooth
+    2402 MHz erschien mit +26 dB bei 2362 MHz). Daher Bandbreite ≈ nutzbarer Bereich.
+    """
+    if not bw_range:
+        return None
+    lo, hi, step = bw_range[0], bw_range[1], bw_range[2]
+    want = int(round(rate_mhz * USABLE_FRACTION))
+    return max(lo, min(hi, lo + (want - lo) // step * step))
+
+
+def usable_width_mhz(rate_mhz: float, bandwidth_mhz: int | None) -> float:
+    """Nutzbare Breite eines Ausschnitts: höchstens 70 % der Abtastrate und der flache Teil des Filters."""
+    width = rate_mhz * USABLE_FRACTION
+    if bandwidth_mhz:
+        width = min(width, bandwidth_mhz * FILTER_FLAT_FRACTION)
+    return width
+
+
 @dataclass(frozen=True)
 class TuningPlan:
     """Mittenfrequenzen (ganze MHz) für einen Bereich, mit wechselndem Versatz je Durchlauf."""
@@ -359,10 +383,11 @@ class TuningPlan:
     f_min_mhz: float
     f_max_mhz: float
     rate_hz: int
+    usable: float | None = None   # nutzbare Breite in MHz (Standard: 70 % der Abtastrate)
 
     @property
     def usable_mhz(self) -> float:
-        return self.rate_hz / 1e6 * USABLE_FRACTION
+        return self.usable if self.usable is not None else self.rate_hz / 1e6 * USABLE_FRACTION
 
     @property
     def steps(self) -> int:
@@ -381,13 +406,15 @@ class TuningPlan:
 class SpectrumStitcher:
     """Trägt Ausschnitte (Mittelwert der Leistung bzw. Maximum) in ein festes Raster ein."""
 
-    def __init__(self, axis: FrequencyAxis, rate_hz: int, n: int, use_max: bool = False):
+    def __init__(self, axis: FrequencyAxis, rate_hz: int, n: int, use_max: bool = False,
+                 usable_mhz: float | None = None):
         self.axis = axis
         self.rate_hz = rate_hz
         self.n = n
         self.use_max = use_max
         offsets = (np.arange(n) - n // 2) * (rate_hz / n)          # Bin-Mitten relativ zur Abstimmfrequenz
-        valid = np.abs(offsets) <= rate_hz * USABLE_FRACTION / 2
+        half = (usable_mhz * 1e6 if usable_mhz is not None else rate_hz * USABLE_FRACTION) / 2
+        valid = np.abs(offsets) <= half
         valid[n // 2 - DC_NOTCH_BINS:n // 2 + DC_NOTCH_BINS + 1] = False
         self._offsets = offsets
         self._valid = valid
@@ -431,7 +458,7 @@ class SpectrumStitcher:
 class Esp32SdrSource(SweepSource):
     """ESP32-C5 (ESP-SDR-Firmware) als Quelle. Pegel relativ (dBFS des Chips, unkalibriert)."""
 
-    def __init__(self, settings: SweepSettings, port: str = "", rate_mhz: int = 40, fft_bins: int = 512,
+    def __init__(self, settings: SweepSettings, port: str = "", rate_mhz: int = 80, fft_bins: int = 512,
                  gain_index: int = -1, bandwidth_mhz: int = 0, dwell_ms: int = 20, detector: str = "mittel",
                  watchdog_s: float = 5.0, link_factory=None):
         super().__init__(settings)
@@ -507,6 +534,18 @@ class Esp32SdrSource(SweepSource):
                               f"Schritt {g_step})", retry=False)
         return self.gain_index
 
+    def bandwidth_for(self, info: DeviceInfo) -> int | None:
+        """Analoge Bandbreite: 0 = automatisch passend zur Abtastrate, sonst der eingestellte Wert."""
+        r = info.bandwidth_range
+        if r is None:
+            return None    # Firmware ohne Bandbreitensteuerung
+        if self.bandwidth_mhz == 0:
+            return auto_bandwidth(self.rate_hz / 1e6, r)
+        if not r[0] <= self.bandwidth_mhz <= r[1] or (self.bandwidth_mhz - r[0]) % r[2]:
+            raise SourceError(f"Analoge Bandbreite {self.bandwidth_mhz} MHz ungültig (möglich: {r[0]}–{r[1]} MHz "
+                              f"oder 0 = automatisch)", retry=False)
+        return self.bandwidth_mhz
+
     async def _close(self, link: Link, client: Esp32Client, in_spec: bool) -> None:
         """Lauf beenden und Gerät freigeben – mit Zeitgrenze (auch beim Abbruch)."""
         try:
@@ -536,20 +575,23 @@ class Esp32SdrSource(SweepSource):
             profile = self._check(info)
             gain = self.gain_for(info)
             await client.ask(f"GAIN MANUAL {gain}", "OK")  # feste Verstärkung: Pegel über Tage vergleichbar
-            if info.bandwidth_range is not None:
-                await client.ask(f"BANDWIDTH {self.bandwidth_mhz}", "OK")
+            bandwidth = self.bandwidth_for(info)
+            if bandwidth is not None:
+                await client.ask(f"BANDWIDTH {bandwidth}", "OK")
+            usable = usable_width_mhz(self.rate_hz / 1e6, bandwidth)
             self.status.device = {"name": f"ESP32-{info.family}", "port": port, "firmware": info.version,
-                           "gain_index": gain, "gain_range": list(info.gain_range),
-                           "sample_rate_mhz": self.rate_hz / 1e6, "fft_bins": self.fft_bins}
+                                  "gain_index": gain, "gain_range": list(info.gain_range),
+                                  "sample_rate_mhz": self.rate_hz / 1e6, "fft_bins": self.fft_bins,
+                                  "bandwidth_mhz": bandwidth, "usable_mhz": round(usable, 1)}
             # Schlüssel mit Präfix: „name“ u. a. sind im LogRecord reserviert
             log.info("ESP32 verbunden", extra={f"esp32_{k}": v for k, v in self.status.device.items()})
 
             s = self.settings
-            plan = TuningPlan(s.freq_min_mhz, s.freq_max_mhz, self.rate_hz)
+            plan = TuningPlan(s.freq_min_mhz, s.freq_max_mhz, self.rate_hz, usable)
             native = self.rate_hz / self.fft_bins
             axis = FrequencyAxis.for_range(s.freq_min_mhz * 1e6, s.freq_max_mhz * 1e6,
                                            max(float(s.bin_width_hz), native))
-            stitcher = SpectrumStitcher(axis, self.rate_hz, self.fft_bins, self.use_max)
+            stitcher = SpectrumStitcher(axis, self.rate_hz, self.fft_bins, self.use_max, usable)
             detector = 1 if self.use_max else 0
             spec_cmd = (f"SPEC {self.dwell_ms} {profile[3]} {profile[4]} {detector} {profile[1]} "
                         f"{self.fft_bins}")

@@ -195,7 +195,7 @@ async def test_5ghz_band_und_versatz():
     for sw in sweeps:   # Träger in jedem Durchlauf trotz wechselnder Abstimmfrequenzen
         assert abs(sw.axis.centers_hz[int(np.argmax(sw.levels_db))] / 1e6 - 5745.0) <= 1.0
     tunes = [int(c.split()[1]) for c in fake.commands if c.startswith("FREQ")]
-    plan = TuningPlan(5150, 5925, 40_000_000)
+    plan = TuningPlan(5150, 5925, 80_000_000, src.status.device["usable_mhz"])
     assert tunes[:plan.steps] == plan.centers(0)
     assert tunes[plan.steps:2 * plan.steps] == plan.centers(LO_SHIFT_MHZ)
 
@@ -315,7 +315,7 @@ async def test_sync_verwirft_vorlauf():
 def test_konfiguration_esp32(tmp_path):
     assert "esp32" in source_types()
     cfg = config_mod.load(None)
-    assert cfg["esp32"]["sample_rate_mhz"] == 40 and cfg["esp32"]["gain_index"] == -1
+    assert cfg["esp32"]["sample_rate_mhz"] == 80 and cfg["esp32"]["gain_index"] == -1
     cfg.update({"source": {"type": "esp32"}, "esp32": {"port": "/dev/x", "fft_bins": 1024}})
     src = create_source(cfg)
     assert isinstance(src, Esp32SdrSource) and src.fft_bins == 1024 and src.port == "/dev/x"
@@ -344,7 +344,7 @@ def test_grundlinie_getrennt_je_geraet(tmp_path):
     mon._new_axis(FrequencyAxis.for_range(2400e6, 2500e6, 250_000))
     assert mon.baseline_path.name == "baseline_2400-2500_250000.npz"
     cfg.update({"source": {"type": "esp32"}, "esp32": {"gain_index": 33}})
-    assert gain_key(cfg) == (-1, 33, False)
+    assert gain_key(cfg) == (-1, 33, 80)      # Stufe und Abtastrate
     mon._new_axis(FrequencyAxis.for_range(2400e6, 2500e6, 250_001))
     assert mon.baseline_path.name.startswith("baseline_esp32_2400-2500")
 
@@ -355,6 +355,36 @@ def test_ereignis_zeigt_tatsaechliche_stufe(tmp_path):
     cfg = config_mod.load(None)
     cfg.update({"source": {"type": "esp32"}, "storage": {"data_dir": str(tmp_path)}})
     engine = Engine(cfg)
-    assert engine.monitor.gain_key == (-1, -1, False)        # Kennung der Grundlinie: „Mitte“
-    engine._on_source_status(SourceStatus("esp32", device={"gain_index": 39}))
-    assert engine.monitor.event_gain == (-1, 39, False)      # in Ereignissen: tatsächliche Stufe
+    assert engine.monitor.gain_key == (-1, -1, 80)           # Kennung der Grundlinie: „Mitte“, 80 MS/s
+    engine._on_source_status(SourceStatus("esp32", device={"gain_index": 39, "sample_rate_mhz": 80.0}))
+    assert engine.monitor.event_gain == (-1, 39, 80)         # in Ereignissen: tatsächliche Stufe
+
+
+async def test_bandbreite_passend_zur_abtastrate():
+    """Breiteste Bandbreite ließ bei 40 MS/s Signale jenseits ±20 MHz in den Ausschnitt falten
+    (Bluetooth 2402 MHz erschien bei 2362 MHz). Automatisch: Bandbreite ≈ nutzbarer Bereich."""
+    from stoersucher.sources.esp32_sdr import auto_bandwidth, usable_width_mhz
+    assert auto_bandwidth(40, [11, 48, 1, 0]) == 28
+    assert auto_bandwidth(80, [11, 48, 1, 0]) == 48          # begrenzt auf das Maximum
+    assert auto_bandwidth(10, [11, 48, 1, 0]) == 11          # begrenzt auf das Minimum
+    assert auto_bandwidth(40, None) is None
+    assert usable_width_mhz(80, 48) == pytest.approx(43.2)   # flacher Teil des Filters
+    assert usable_width_mhz(40, 28) == pytest.approx(25.2)
+    for rate, bw in ((80, 48), (40, 28)):
+        fake = FakeEsp32()
+        src = make_source(fake, rate_mhz=rate)
+        await first_sweeps(src)
+        assert f"BANDWIDTH {bw}" in fake.commands
+        assert src.status.device["bandwidth_mhz"] == bw
+
+
+async def test_ungueltige_bandbreite():
+    fake = FakeEsp32()
+    src = make_source(fake, bandwidth_mhz=60)
+    states = []
+    src.add_status_listener(lambda st: states.append((st.state, st.message)))
+    task = asyncio.create_task(first_sweeps(src))
+    await asyncio.sleep(0.5)
+    assert any(st == SourceState.ERROR and "Bandbreite 60 MHz ungültig" in msg for st, msg in states)
+    await src.stop()
+    await asyncio.wait_for(task, 2)

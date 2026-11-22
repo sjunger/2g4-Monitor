@@ -23,7 +23,7 @@ watchdog_s = 5.0
 
 [esp32]
 port = ""
-sample_rate_mhz = 40
+sample_rate_mhz = 80
 fft_bins = 512
 gain_index = -1
 bandwidth_mhz = 0

@@ -6,6 +6,27 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.6.1] – 2026-11-22
+
+### Behoben
+- **Scheinsignale beim ESP32‑C5** (z. B. 2362 und 2386 MHz im 13‑cm‑Band): Die analoge
+  Bandbreite stand auf der breitesten Einstellung (ca. 48 MHz). Bei 40 MS/s falteten sich
+  dadurch starke Signale jenseits ±20 MHz um die Abtastrate in den Ausschnitt – 2362 MHz war
+  Bluetooth‑Advertising 2402 MHz, 2386 MHz war 2426 MHz. Gemessen mit allen
+  Abstimmfrequenzen 2300–2470 MHz und je Bandbreite.
+  - `esp32.bandwidth_mhz = 0` bedeutet jetzt „automatisch passend zur Abtastrate“
+    (40 MS/s → 28 MHz, 80 MS/s → 48 MHz); der nutzbare Bereich ist auf den flachen Teil des
+    Filters begrenzt.
+  - Standard‑Abtastrate jetzt **80 MS/s**: keine Faltung, weniger Abstimmschritte
+    (2,4 GHz/13 cm: 3, 5 GHz: 20 statt 31; ca. 1,2 statt 1,8 s je 5‑GHz‑Durchlauf).
+  - Die Abtastrate gehört zur Kennung der Grundlinie; eine Änderung startet eine neue
+    Lernphase.
+- Statusfeld `source.device` mit `bandwidth_mhz` und `usable_mhz`.
+
+### Hinweis
+- Bestehende Konfigurationsdateien behalten ihre eingestellte Abtastrate (bisher 40 MS/s);
+  die automatische Bandbreite behebt die Scheinsignale auch dort. Empfohlen: 80 MS/s.
+
 ## [1.6.0] – 2026-11-22
 
 ### Hinzugefügt
@@ -434,6 +455,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.6.1]: ./
 [1.6.0]: ./
 [1.5.2]: ./
 [1.5.1]: ./

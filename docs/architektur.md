@@ -108,8 +108,10 @@ Endzeile `SPECEND`). Ein Ausschnitt ist so breit wie die Abtastrate. `Esp32SdrSo
    (Bootmeldungen), fragt `INFO`, `CAPS`, `LIMITS?`, `SPECINFO?` ab und prüft Abtastrate,
    FFT‑Größe und Abstimmbereich,
 2. setzt eine feste Verstärkung (`GAIN MANUAL`),
-3. teilt den Bereich in gleich breite Schritte (`TuningPlan`): nutzbar sind 70 % je
-   Ausschnitt, mit Reserve für die Rundung auf ganze MHz und den Versatz von ±1 MHz, der je
+3. setzt die analoge Bandbreite passend zur Abtastrate (`auto_bandwidth`, sonst falten
+   sich starke Signale jenseits ±fs/2 in den Ausschnitt) und teilt den Bereich in gleich
+   breite Schritte (`TuningPlan`): nutzbar sind 70 % je Ausschnitt, höchstens 90 % der
+   analogen Bandbreite (`usable_width_mhz`), mit Reserve für die Rundung auf ganze MHz und den Versatz von ±1 MHz, der je
    Durchlauf wechselt (Gleichanteil‑Korrektur genau auf der Abstimmfrequenz),
 4. misst je Schritt `dwell_ms` lang und mittelt die Rahmen (Leistung) bzw. nimmt das
    Maximum,
@@ -126,7 +128,7 @@ Beim Beenden wird ein laufendes `SPEC` mit dem Stopp‑Byte beendet und `RELEASE
 alles mit Zeitgrenze.
 
 Die Grundlinie liegt je Gerät in einer eigenen Datei (`baseline_esp32_…`); als Kennung der
-Verstärkung dient `(-1, gain_index, false)`.
+Verstärkung dient `(-1, gain_index, sample_rate_mhz)`.
 
 ## Speicherung
 

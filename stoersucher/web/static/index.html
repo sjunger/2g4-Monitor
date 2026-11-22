@@ -523,7 +523,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
             Empfang getestet 2200–2650 und 5180–5800 MHz; darüber (z. B. 5850–5925 MHz) ungewiss. Momentaufnahmen mit Lücken: sehr kurze Pulse werden eher verpasst als mit dem HackRF.
             Der Browser-Viewer darf nicht gleichzeitig verbunden sein.</div>
           <label class="field" data-src="esp32"><span>Serieller Port<small>leer = automatisch suchen</small></span><input name="esp32.port" type="text" spellcheck="false" placeholder="/dev/cu.usbmodem…"></label>
-          <label class="field" data-src="esp32"><span>Abtastrate je Ausschnitt<small>davon ca. 70 % nutzbar</small></span>
+          <label class="field" data-src="esp32"><span>Abtastrate je Ausschnitt<small>80 = empfohlen (wenigste Schritte, keine Faltung)</small></span>
             <select name="esp32.sample_rate_mhz">
               <option value="80">80 MS/s</option><option value="40">40 MS/s</option><option value="20">20 MS/s</option>
               <option value="10">10 MS/s</option><option value="8">8 MS/s</option><option value="4">4 MS/s</option>
@@ -532,7 +532,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
             <select name="esp32.fft_bins">
               <option value="256">256</option><option value="512">512</option><option value="1024">1024</option><option value="2048">2048</option>
             </select></label>
-          <label class="field" data-src="esp32"><span>Analoge Bandbreite (MHz)<small>0 = breiteste Einstellung</small></span><input name="esp32.bandwidth_mhz" type="number" min="0" max="100" step="1"></label>
+          <label class="field" data-src="esp32"><span>Analoge Bandbreite (MHz)<small>0 = automatisch passend zur Abtastrate (empfohlen)</small></span><input name="esp32.bandwidth_mhz" type="number" min="0" max="100" step="1"></label>
           <label class="field" data-src="esp32"><span>Messdauer je Schritt (ms)</span><input name="esp32.dwell_ms" type="number" min="5" max="1000" step="1"></label>
           <label class="field" data-src="esp32"><span>Detektor<small>Spitzenwert fängt kurze Pulse besser</small></span>
             <select name="esp32.detector"><option value="mittel">mittlere Leistung</option><option value="max">Spitzenwert</option></select></label>
