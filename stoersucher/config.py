@@ -420,7 +420,15 @@ def merge_with_defaults(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
             log.info("Fehlende Werte in [%s] mit Standard ergänzt: %s", section, ", ".join(missing))
         elif section not in raw and raw:
             log.info("Abschnitt [%s] fehlt – Standardwerte verwendet", section)
-    _apply_band(result["sweep"], {})  # Band aus Bereich ableiten (ältere Dateien ohne "band")
+    # Steht nur das Band in der Datei (von Hand eingetragen, ohne Bereich/Auflösung), gilt dessen
+    # Vorgabe; sonst wird das Band aus dem Bereich abgeleitet (ältere Dateien ohne "band")
+    raw_sweep = raw.get("sweep", {}) if isinstance(raw.get("sweep"), dict) else {}
+    band_only = "band" in raw_sweep and not {"freq_min_mhz", "freq_max_mhz", "bin_width_hz"} & set(raw_sweep)
+    try:
+        _apply_band(result["sweep"], {"band": result["sweep"]["band"]} if band_only else {})
+    except ConfigError as exc:
+        log.warning("%s – Band aus dem Bereich abgeleitet", exc)
+        _apply_band(result["sweep"], {})
     return result
 
 

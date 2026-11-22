@@ -6,6 +6,16 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.6.2] – 2026-11-22
+
+### Behoben
+- Steht in der Konfigurationsdatei nur das Band (z. B. `band = "13cm"`, von Hand eingetragen,
+  ohne Bereich und Auflösung), gilt jetzt dessen Vorgabe. Bisher wurde das Band aus den
+  Standardwerten abgeleitet und sprang auf 2,4 GHz. Ein unbekanntes Band wird mit Warnung
+  aus dem Bereich abgeleitet.
+- Das Bauskript für das Schreibtischsymbol nennt nicht mehr fest den HackRF, sondern die
+  eingestellte Quelle.
+
 ## [1.6.1] – 2026-11-22
 
 ### Behoben
@@ -455,6 +465,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.6.2]: ./
 [1.6.1]: ./
 [1.6.0]: ./
 [1.5.2]: ./

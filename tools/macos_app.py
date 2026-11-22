@@ -1,7 +1,8 @@
 """Legt „Störsucher.app“ auf dem Schreibtisch an (macOS).
 
 Doppelklick auf das Symbol:
-- startet den Störsucher mit dem HackRF im Hintergrund, falls er noch nicht läuft,
+- startet den Störsucher (mit der eingestellten Quelle, z. B. HackRF oder ESP32-C5) im
+  Hintergrund, falls er noch nicht läuft,
 - öffnet die Oberfläche im Standardbrowser.
 
 Aufbau: Das sichtbare Symbol enthält eine unsichtbare Hilfs-App
@@ -275,7 +276,7 @@ def main() -> int:
     ensure_config()
     app = build_app(Path(args.ziel).expanduser())
     print(f"Angelegt: {app}")
-    print("Doppelklick startet den Störsucher mit dem HackRF und öffnet die Oberfläche.")
+    print("Doppelklick startet den Störsucher mit der eingestellten Quelle und öffnet die Oberfläche.")
     return 0
 
 

@@ -38,6 +38,22 @@ def test_band_aus_aelterer_datei_erkannt(tmp_path):
     assert band_range("5g") == (5150, 5925) and band_range("x") is None
 
 
+
+def test_band_ohne_bereich_in_datei(tmp_path):
+    """Von Hand nur das Band eingetragen: dessen Bereich gilt (bis 1.6.1 sprang es auf 2,4 GHz)."""
+    p = tmp_path / "c.toml"
+    p.write_text('config_version = 4\n[sweep]\nband = "13cm"\n', encoding="utf-8")
+    sw = config_mod.load(p)["sweep"]
+    assert (sw["band"], sw["freq_min_mhz"], sw["freq_max_mhz"], sw["bin_width_hz"]) == ("13cm", 2320, 2450, 250_000)
+    # Band und passender/abweichender Bereich: der Bereich entscheidet wie bisher
+    p.write_text('config_version = 4\n[sweep]\nband = "5g"\nfreq_min_mhz = 2400\nfreq_max_mhz = 2483\n',
+                 encoding="utf-8")
+    assert config_mod.load(p)["sweep"]["band"] == "eigen"
+    # unbekanntes Band: Warnung, Band aus dem Bereich
+    p.write_text('config_version = 4\n[sweep]\nband = "xyz"\n', encoding="utf-8")
+    assert config_mod.load(p)["sweep"]["band"] == "2g4"
+
+
 def test_kanalraster_5ghz():
     w = get_plan("wifi5")
     by = {c.label: c for c in w.channels}
