@@ -43,11 +43,14 @@ REPLY_TIMEOUT_S = 3.0
 USABLE_FRACTION = 0.7
 #: Anteil der analogen Bandbreite, der als flach genug gilt (am Rand fällt der Filter ab)
 FILTER_FLAT_FRACTION = 0.9
-#: Abstimmfrequenzen wechseln je Durchlauf um diesen Versatz – ein Träger genau auf der
-#: Abstimmfrequenz (dort korrigiert die Firmware den Gleichanteil) wird so jedes zweite Mal erfasst
-LO_SHIFT_MHZ = 1
-#: Bins um die Abstimmfrequenz, die als unzuverlässig gelten (Gleichanteil-Korrektur)
-DC_NOTCH_BINS = 1
+#: Bereich um die Abstimmfrequenz, der ausgeblendet und aus den Nachbarbins ergänzt wird:
+#: Gleichanteil und Trägerdurchschlag des Chips (gemessen bei 80 MS/s: Mitte +14 dB,
+#: ±0,3 MHz +2,8 dB, ±0,5 MHz +1,9 dB, ±1 MHz +0,8 dB, ±1,5 MHz +0,3 dB über dem Umfeld)
+DC_NOTCH_MHZ = 1.5
+#: Abstimmfrequenzen wechseln je Durchlauf um diesen Versatz (0, +, −). Er ist doppelt so groß
+#: wie die Ausblendung, damit sich die ausgeblendeten Stellen der drei Durchläufe nicht
+#: überschneiden: Jede Frequenz ist in mindestens zwei von drei Durchläufen gemessen.
+LO_SHIFT_MHZ = 3
 #: Umrechnung Leistungscode -> dBFS (Hann-Fenster-Normierung, wie in ESP-SDR dokumentiert)
 DBFS_OFFSET = 84.3
 
@@ -415,7 +418,8 @@ class SpectrumStitcher:
         offsets = (np.arange(n) - n // 2) * (rate_hz / n)          # Bin-Mitten relativ zur Abstimmfrequenz
         half = (usable_mhz * 1e6 if usable_mhz is not None else rate_hz * USABLE_FRACTION) / 2
         valid = np.abs(offsets) <= half
-        valid[n // 2 - DC_NOTCH_BINS:n // 2 + DC_NOTCH_BINS + 1] = False
+        valid &= np.abs(offsets) > DC_NOTCH_MHZ * 1e6
+        valid[n // 2] = False   # Abstimmfrequenz selbst immer (auch bei groben Bins)
         self._offsets = offsets
         self._valid = valid
         self.reset()

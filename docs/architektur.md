@@ -111,12 +111,14 @@ Endzeile `SPECEND`). Ein Ausschnitt ist so breit wie die Abtastrate. `Esp32SdrSo
 3. setzt die analoge Bandbreite passend zur Abtastrate (`auto_bandwidth`, sonst falten
    sich starke Signale jenseits ±fs/2 in den Ausschnitt) und teilt den Bereich in gleich
    breite Schritte (`TuningPlan`): nutzbar sind 70 % je Ausschnitt, höchstens 90 % der
-   analogen Bandbreite (`usable_width_mhz`), mit Reserve für die Rundung auf ganze MHz und den Versatz von ±1 MHz, der je
-   Durchlauf wechselt (Gleichanteil‑Korrektur genau auf der Abstimmfrequenz),
+   analogen Bandbreite (`usable_width_mhz`), mit Reserve für die Rundung auf ganze MHz und den
+   Versatz (`LO_SHIFT_MHZ` = 3, je Durchlauf 0, +3, −3 MHz),
 4. misst je Schritt `dwell_ms` lang und mittelt die Rahmen (Leistung) bzw. nimmt das
    Maximum,
-5. trägt die nutzbare Mitte jedes Ausschnitts ohne die Bins an der Abstimmfrequenz in das
-   Raster ein (`SpectrumStitcher`, Mittel der Leistung je Ziel‑Bin) und ergänzt
+5. trägt die nutzbare Mitte jedes Ausschnitts ohne ±1,5 MHz um die Abstimmfrequenz
+   (`DC_NOTCH_MHZ`: Gleichanteil/Trägerdurchschlag, gemessen bis ±1 MHz mit +0,8 dB) in das
+   Raster ein. Der Versatz ist doppelt so groß wie die Ausblendung, daher ist jede Frequenz in
+   mindestens zwei von drei Durchläufen gemessen (`SpectrumStitcher`, Mittel der Leistung je Ziel‑Bin) und ergänzt
    verbliebene Lücken aus den Nachbarn.
 
 Leistungscodes werden nach `code / Schritt − 84,3` in dBFS umgerechnet; die Firmware

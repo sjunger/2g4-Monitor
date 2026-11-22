@@ -6,6 +6,20 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.6.3] – 2026-11-22
+
+### Behoben
+- **Buckel an den Abstimmfrequenzen des ESP32:** Um jede Abstimmfrequenz liegt ein Rest von
+  Gleichanteil und Trägerdurchschlag des Chips (gemessen bei 80 MS/s: Mitte +14 dB,
+  ±0,5 MHz +1,9 dB, ±1 MHz +0,8 dB). Ausgeblendet wurden nur ±0,16 MHz; durch den Versatz
+  von ±1 MHz entstand ein ca. 4 MHz breiter Buckel von rund +2 dB.
+  - Ausblendung jetzt ±1,5 MHz (Lücken aus den Nachbarn ergänzt), Versatz 0/+3/−3 MHz: die
+    Lücken der drei Durchläufe überschneiden sich nicht, jede Frequenz ist in mindestens
+    zwei von drei Durchläufen gemessen.
+  - Am Board: Spitze an den Abstimmfrequenzen von +2,0 dB auf eine flache Wölbung von
+    +0,6 dB (Frequenzgang des Filters).
+  - 5 GHz braucht 22 statt 20, 13 cm 4 statt 3 Schritte.
+
 ## [1.6.2] – 2026-11-22
 
 ### Behoben
@@ -465,6 +479,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.6.3]: ./
 [1.6.2]: ./
 [1.6.1]: ./
 [1.6.0]: ./

@@ -168,6 +168,7 @@ def test_bandplaene_amateurfunk():
 
 
 def test_esp32_abstimmschritte_amateurfunk():
-    from stoersucher.sources.esp32_sdr import TuningPlan
-    assert TuningPlan(2320, 2450, 40_000_000).steps == 6
-    assert TuningPlan(5650, 5850, 40_000_000).steps == 8
+    from stoersucher.sources.esp32_sdr import TuningPlan, usable_width_mhz
+    u = usable_width_mhz(80, 48)        # Standard: 80 MS/s, Bandbreite automatisch 48 MHz
+    assert TuningPlan(2320, 2450, 80_000_000, u).steps == 4
+    assert TuningPlan(5650, 5850, 80_000_000, u).steps == 6

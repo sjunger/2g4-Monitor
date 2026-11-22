@@ -388,3 +388,26 @@ async def test_ungueltige_bandbreite():
     assert any(st == SourceState.ERROR and "Bandbreite 60 MHz ungültig" in msg for st, msg in states)
     await src.stop()
     await asyncio.wait_for(task, 2)
+
+
+def test_abstimmfrequenz_ausgeblendet_und_jede_frequenz_zweimal_gemessen():
+    """Um die Abstimmfrequenz liegt ein Rest von Gleichanteil/Trägerdurchschlag (gemessen bis
+    ±1 MHz). Er wird ausgeblendet; durch den Versatz (0, +2, −2 MHz) überschneiden sich die
+    Lücken nicht – jede Frequenz ist in mindestens zwei von drei Durchläufen gemessen."""
+    from stoersucher.model import FrequencyAxis
+    from stoersucher.sources.esp32_sdr import DC_NOTCH_MHZ, SpectrumStitcher, usable_width_mhz
+    assert LO_SHIFT_MHZ >= 2 * DC_NOTCH_MHZ
+    for (lo, hi), bw_hz in (((2400, 2500), 250_000), ((5150, 5925), 1_000_000), ((2320, 2450), 250_000)):
+        u = usable_width_mhz(80, 48)
+        plan = TuningPlan(lo, hi, 80_000_000, u)
+        axis = FrequencyAxis.for_range(lo * 1e6, hi * 1e6, bw_hz)
+        seen = np.zeros(axis.num_bins, int)
+        for shift in (0, LO_SHIFT_MHZ, -LO_SHIFT_MHZ):
+            st = SpectrumStitcher(axis, 80_000_000, 512, usable_mhz=u)
+            for c in plan.centers(shift):
+                st.add(c, np.zeros(512, np.float32))
+            seen += st._weight > 0
+            # Bins direkt an der Abstimmfrequenz sind in diesem Durchlauf nicht gemessen
+            for c in plan.centers(shift):
+                assert st._weight[axis.index_of(c * 1e6)] == 0
+        assert seen.min() >= 2, (lo, hi)

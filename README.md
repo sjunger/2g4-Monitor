@@ -6,7 +6,7 @@ Empfänger. Die Bänder sind umschaltbar. Als günstige Alternative lässt sich 
 **ESP32‑C5** mit der ESP‑SDR‑Firmware als Empfänger nutzen (siehe
 [ESP32‑C5 als Empfänger](#esp32c5-als-empfänger)).
 
-> **Version 1.6.2** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.6.3** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
@@ -226,8 +226,8 @@ also nicht vollständig funkstill. Darauf hat diese Software keinen Einfluss.
 
 - Ein Ausschnitt ist höchstens so breit wie die Abtastrate. Standard sind 80 MS/s mit
   automatisch passender analoger Bandbreite (48 MHz); nutzbar sind davon ca. 43 MHz. Für ein
-  Band wird nacheinander abgestimmt: 2,4 GHz und 13 cm in 3 Schritten (ca. 0,1 s je
-  Durchlauf), 5 GHz in 20 Schritten (ca. 1,2 s).
+  Band wird nacheinander abgestimmt: 2,4 GHz in 3, 13 cm in 4 Schritten (ca. 0,1 s je
+  Durchlauf), 5 GHz in 22 Schritten (ca. 1,3 s).
 - **Faltung:** Ist die analoge Bandbreite breiter als die Abtastrate erlaubt, falten sich
   starke Nachbarsignale um die Abtastrate in den Ausschnitt und erscheinen als
   Scheinsignale (gemessen bei 40 MS/s und breitester Einstellung: Bluetooth 2402 MHz
@@ -238,8 +238,11 @@ also nicht vollständig funkstill. Darauf hat diese Software keinen Einfluss.
   Detektor „Spitzenwert“ (`esp32.detector = "max"`) hilft dabei.
 - Empfang laut Hersteller getestet 2200–2650 MHz und 5180–5800 MHz. Darüber, also auch im
   nicht‑EU‑Bereich 5850–5925 MHz, ist der Empfang ungewiss.
-- Genau auf einer Abstimmfrequenz korrigiert die Firmware den Gleichanteil. Damit ein
-  Träger dort nicht verschwindet, wechseln die Abstimmfrequenzen je Durchlauf um ±1 MHz.
+- Um jede Abstimmfrequenz liegt ein Rest von Gleichanteil und Trägerdurchschlag des Chips
+  (Mitte +14 dB, bei ±1 MHz noch +0,8 dB). Er wird auf ±1,5 MHz ausgeblendet und aus den
+  Nachbarn ergänzt. Die Abstimmfrequenzen wechseln je Durchlauf um 0, +3 und −3 MHz, damit
+  sich die ausgeblendeten Stellen nicht überschneiden: Jede Frequenz ist in mindestens zwei
+  von drei Durchläufen gemessen, auch ein Träger genau auf einer Abstimmfrequenz.
 - Die Verstärkung ist fest (Stufe der Chip‑Tabelle, kein dB; −1 = Mitte des Bereichs),
   damit die Pegel über Tage vergleichbar bleiben. Die automatische Regelung bleibt aus.
 - Pegel sind relativ (dBFS des Chips) und nicht mit dem HackRF vergleichbar. Jedes Gerät
