@@ -6,6 +6,20 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.5.1] – 2026-11-22
+
+### Behoben
+- **Ereignisse mit fast keiner Überhöhung** (z. B. Spitze +0,2 dB bei Mittel +8 dB,
+  Tastverhältnis 0 %): Der Schwellwert‑Detektor zählte die Sweeps, die eine Spur auslösen,
+  nicht zu Spitze, Schnappschuss und Tastverhältnis. Bei langsamen Quellen (ESP32 auf 5 GHz,
+  ca. 1,8 s je Sweep) steckt ein kurzer Schub aber genau in diesen Sweeps. Eine neue Spur
+  übernimmt sie jetzt ab der ersten Überschreitung.
+- **Glättung zu lang bei langsamen Quellen:** `smoothing_s` galt als Zahl von Takten; bei
+  einem Sweep je Takt wurden aus 2 s rund 7 s. Jetzt in Sekunden.
+- Ereignisse vom ESP32 zeigen die tatsächlich genutzte Verstärkungsstufe statt −1
+  („Mitte“).
+- Tests für langsame Sweeps (scheitern mit dem bisherigen Detektor).
+
 ## [1.5.0] – 2026-11-22
 
 ### Hinzugefügt
@@ -395,6 +409,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.5.1]: ./
 [1.5.0]: ./
 [1.4.3]: ./
 [1.4.2]: ./

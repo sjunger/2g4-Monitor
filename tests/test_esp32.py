@@ -347,3 +347,14 @@ def test_grundlinie_getrennt_je_geraet(tmp_path):
     assert gain_key(cfg) == (-1, 33, False)
     mon._new_axis(FrequencyAxis.for_range(2400e6, 2500e6, 250_001))
     assert mon.baseline_path.name.startswith("baseline_esp32_2400-2500")
+
+
+def test_ereignis_zeigt_tatsaechliche_stufe(tmp_path):
+    from stoersucher.engine import Engine
+    from stoersucher.model import SourceStatus
+    cfg = config_mod.load(None)
+    cfg.update({"source": {"type": "esp32"}, "storage": {"data_dir": str(tmp_path)}})
+    engine = Engine(cfg)
+    assert engine.monitor.gain_key == (-1, -1, False)        # Kennung der Grundlinie: „Mitte“
+    engine._on_source_status(SourceStatus("esp32", device={"gain_index": 39}))
+    assert engine.monitor.event_gain == (-1, 39, False)      # in Ereignissen: tatsächliche Stufe

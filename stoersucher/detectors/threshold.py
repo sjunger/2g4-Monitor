@@ -17,7 +17,10 @@ Ablauf:
    ``gap_tolerance_s`` nicht mehr gesehen wurde – so zerfällt ein Störer nicht in viele
    Einzelereignisse.
 5. Je Sweep werden Spitzenpegel (mit Spektrum-Schnappschuss) und Tastverhältnis
-   (Anteil der Sweeps mit Überschreitung im Bereich) mitgeführt.
+   (Anteil der Sweeps mit Überschreitung im Bereich) mitgeführt. Eine neue Spur übernimmt
+   dabei die Sweeps des Glättungsfensters, die sie ausgelöst haben – bei langsamen
+   Quellen (ESP32 auf 5 GHz: ca. 1,8 s je Sweep) steckt ein kurzer Schub sonst nur in
+   diesen Sweeps, und Spitze und Tastverhältnis gingen leer aus.
 """
 
 from __future__ import annotations
@@ -100,7 +103,8 @@ class ThresholdDetector(Detector):
         self._tick_start: float | None = None
         self._sum: np.ndarray | None = None
         self._n = 0
-        self._recent: deque[np.ndarray] = deque()  # Takt-Mittelwerte für die Glättung
+        self._recent: deque[tuple[float, float, np.ndarray]] = deque()  # (Beginn, Ende, Mittelwert) je Takt
+        self._window: deque[tuple[float, np.ndarray]] = deque()  # Sweeps im Glättungsfenster
 
     # --- Parameter ---------------------------------------------------------------
 
@@ -130,6 +134,7 @@ class ThresholdDetector(Detector):
         self._sum = None
         self._n = 0
         self._recent.clear()
+        self._window.clear()
         return updates
 
     def on_sweep(self, sweep: Sweep, ctx: DetectorContext) -> list[EventUpdate]:
@@ -138,6 +143,8 @@ class ThresholdDetector(Detector):
             self._sum = np.zeros(len(lv), dtype=np.float64)
             self._n = 0
             self.tracks = []
+            self._recent.clear()
+            self._window.clear()
         updates: list[EventUpdate] = []
         if self._tick_start is not None and sweep.timestamp < self._tick_start - 1.0:
             # Zeitsprung zurück: laufende Spuren beenden, sonst würden sie nie ablaufen
@@ -147,33 +154,41 @@ class ThresholdDetector(Detector):
             self._tick_start = sweep.timestamp
         self._sum += lv
         self._n += 1
+        self._window.append((sweep.timestamp, lv))
 
         # je Sweep: Spitze und Tastverhältnis der laufenden Spuren
-        excess = lv - ctx.baseline
         for t in self.tracks:
-            seg = excess[t.lo:t.hi + 1]
-            t.sweeps_total += 1
-            if float(seg.max()) > self.threshold:
-                t.sweeps_hit += 1
-            level_max = float(lv[t.lo:t.hi + 1].max())
-            if level_max > t.peak_db:
-                t.peak_db = level_max
-                t.peak_ts = sweep.timestamp
-                t.snapshot = lv.copy()
-                t.snapshot_base = ctx.baseline.copy()
-            t.peak_excess = max(t.peak_excess, float(seg.max()))
+            self._count_sweep(t, sweep.timestamp, lv, ctx)
 
         if sweep.timestamp - self._tick_start < self._p("detect_interval_s"):
             return updates
-        self._recent.append(self._sum / max(1, self._n))
-        k = max(1, int(round(self._p("smoothing_s") / self._p("detect_interval_s"))))
-        while len(self._recent) > k:
+        now = sweep.timestamp
+        self._recent.append((self._tick_start, now, self._sum / max(1, self._n)))
+        # Glättung über smoothing_s Sekunden (nicht über eine feste Zahl von Takten: bei
+        # langsamen Sweeps ist jeder Takt ein Sweep, das Fenster würde sonst viel länger)
+        horizon = now - self._p("smoothing_s") + 1e-6
+        while len(self._recent) > 1 and self._recent[0][1] < horizon:
             self._recent.popleft()
-        mean = np.mean(self._recent, axis=0)
+        while self._window and self._window[0][0] < self._recent[0][0]:
+            self._window.popleft()
+        mean = np.mean([m for _, _, m in self._recent], axis=0)
         self._sum[:] = 0
         self._n = 0
         self._tick_start = sweep.timestamp
         return updates + self._evaluate(sweep.timestamp, mean, lv, ctx)
+
+    def _count_sweep(self, t: _Track, ts: float, lv: np.ndarray, ctx: DetectorContext) -> None:
+        seg = lv[t.lo:t.hi + 1] - ctx.baseline[t.lo:t.hi + 1]
+        t.sweeps_total += 1
+        if float(seg.max()) > self.threshold:
+            t.sweeps_hit += 1
+        level_max = float(lv[t.lo:t.hi + 1].max())
+        if level_max > t.peak_db:
+            t.peak_db = level_max
+            t.peak_ts = ts
+            t.snapshot = lv.copy()
+            t.snapshot_base = ctx.baseline.copy()
+        t.peak_excess = max(t.peak_excess, float(seg.max()))
 
     # --- Auswertung je Takt -----------------------------------------------------------
 
@@ -193,6 +208,13 @@ class ThresholdDetector(Detector):
             if not hits:
                 t = _Track(lo, hi, lo, hi, first_seen=now, last_seen=now)
                 self.tracks.append(t)
+                # die Sweeps, die zur Überschreitung geführt haben, gehören zur Spur –
+                # ab dem ersten Sweep, der die Schwelle im Bereich überschreitet
+                started = False
+                for ts, old in self._window:
+                    started = started or float((old[lo:hi + 1] - ctx.baseline[lo:hi + 1]).max()) > self.threshold
+                    if started:
+                        self._count_sweep(t, ts, old, ctx)
             else:
                 hits.sort(key=lambda h: h.first_seen)
                 t = hits[0]

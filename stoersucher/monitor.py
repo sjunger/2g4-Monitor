@@ -50,6 +50,8 @@ class Monitor:
         self.cfg = cfg
         self.gain_key = gain_key
         self._device = ""   # Dateizusatz der Grundlinie je Gerät, gesetzt mit dem Raster
+        #: Verstärkung für Ereignisse, wenn sie von der Kennung abweicht (ESP32: tatsächliche Stufe statt −1)
+        self.event_gain: tuple | None = None
         self.on_event = on_event or (lambda kind, ev: None)
         self.on_baseline = on_baseline or (lambda levels: None)
         self.on_notice = on_notice or (lambda text, level: None)
@@ -248,7 +250,7 @@ class Monitor:
         if not self.baseline.ready:
             return
         assert self.baseline.levels is not None
-        ctx = DetectorContext(sweep.axis, self.baseline.levels, self.excluded, self.params, self.gain_key)
+        ctx = DetectorContext(sweep.axis, self.baseline.levels, self.excluded, self.params, self.event_gain or self.gain_key)
         for d in self.detectors:
             for upd in d.on_sweep(sweep, ctx):
                 self._handle(upd, ctx)
@@ -315,7 +317,7 @@ class Monitor:
         ctx = None
         if self.axis is not None and self.baseline is not None and self.baseline.levels is not None \
                 and self.excluded is not None:
-            ctx = DetectorContext(self.axis, self.baseline.levels, self.excluded, self.params, self.gain_key)
+            ctx = DetectorContext(self.axis, self.baseline.levels, self.excluded, self.params, self.event_gain or self.gain_key)
         for d in self.detectors:
             for upd in d.reset():
                 self._handle(upd, ctx)

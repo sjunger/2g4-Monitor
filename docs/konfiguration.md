@@ -103,7 +103,7 @@ in dieser Datei.
 | `gap_tolerance_s` | `3.0` | so lange darf ein Ereignis aussetzen, ohne zu enden |
 | `merge_gap_bins` | `2` | auffällige Bins mit höchstens so großen Lücken zusammenfassen |
 | `detect_interval_s` | `0.5` | Auswertetakt |
-| `smoothing_s` | `2.0` | Glättungsfenster (gleitender Mittelwert vor dem Schwellwertvergleich) |
+| `smoothing_s` | `2.0` | Glättungsfenster in Sekunden (gleitender Mittelwert vor dem Schwellwertvergleich) |
 | `detectors` | `["schwelle"]` | aktive Detektoren (Plugins) |
 | `classifiers` | `["funkvideo"]` | aktive Klassifizierer (Plugins); `funkvideo` erkennt analoges Funkvideo 2,4/5,8 GHz |
 | `occupancy_enabled` | `true` | Dauerbelegungen (in der Grundlinie steckende Dauersender) suchen |

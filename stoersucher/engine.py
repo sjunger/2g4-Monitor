@@ -183,8 +183,15 @@ class Engine:
 
     def _start_source(self) -> None:
         self.source = create_source(self.cfg)
-        self.source.add_status_listener(lambda st: self.broadcast_json(self.status_message()))
+        self.monitor.event_gain = None
+        self.source.add_status_listener(self._on_source_status)
         self._source_task = asyncio.create_task(self._run_source(self.source), name="source")
+
+    def _on_source_status(self, st: SourceStatus) -> None:
+        # ESP32: in Ereignissen die tatsächlich genutzte Verstärkungsstufe zeigen
+        if st.source_type == "esp32" and "gain_index" in st.device:
+            self.monitor.event_gain = (-1, int(st.device["gain_index"]), False)
+        self.broadcast_json(self.status_message())
 
     async def _stop_source(self) -> None:
         if self.source:

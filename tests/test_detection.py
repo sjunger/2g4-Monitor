@@ -307,3 +307,26 @@ def test_szenario_mikrowelle_je_phase_ein_ereignis(tmp_path):
 def test_szenario_ohne_stoerer_mit_ausschluss_ruhig(tmp_path):
     evs = run_scenario(tmp_path, "", exclusions=[{"f_low_mhz": 2402, "f_high_mhz": 2422, "label": "WLAN 1"}])
     assert len(evs) <= 3  # vereinzelte WLAN-Spitzen (Kanäle 6/11) sind realistisch
+
+
+def test_langsame_sweeps_spitze_und_tastverhaeltnis():
+    """ESP32 auf 5 GHz: ca. 1,8 s je Sweep. Ein Schub über zwei Sweeps steckt nur in den
+    Sweeps, die die Spur auslösen – sie müssen in Spitze und Tastverhältnis eingehen
+    (bis 1.5.0: Spitze +0,6 dB, Tastverhältnis 0 %)."""
+    det = ThresholdDetector(PARAMS)
+    ups = run_detector(det, burst(40, 50, level=-40, on=lambda t: 17.9 <= t < 21.0), 60, sps=1 / 1.8)
+    events = {u.event.id: u.event for u in ups}
+    assert len(events) == 1
+    ev = next(iter(events.values()))
+    assert ev.peak_excess_db == pytest.approx(35)
+    assert ev.peak_excess_db >= ev.mean_excess_db
+    assert ev.duty_cycle > 0
+
+
+def test_glaettung_in_sekunden():
+    """Die Glättung umfasst smoothing_s Sekunden, auch wenn jeder Takt nur einen Sweep hat."""
+    det = ThresholdDetector(PARAMS)
+    # ein einzelner Sweep mit +35 dB: über 2 s gemittelt (1–2 Sweeps) bleibt er über der
+    # Schwelle; über 4 Takte (≈ 7 s, Verhalten bis 1.5.0) fiele er darunter
+    run_detector(det, burst(40, 50, level=-40, on=lambda t: 18 <= t < 19.8), 30, sps=1 / 1.8)
+    assert len(det._recent) <= 2

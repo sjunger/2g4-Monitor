@@ -255,8 +255,12 @@ Danach in `detectors/__init__.py` importieren und in der Konfiguration
 
 ### Schwellwert-Detektor (Stufe 2)
 
-- Je Takt (0,5 s) Mittelwert je Bin über die letzten 2 s (`smoothing_s`). Das glättet
+- Je Takt (0,5 s) Mittelwert je Bin über die letzten 2 s (`smoothing_s`, in Sekunden –
+  auch bei langsamen Quellen, bei denen jeder Takt nur einen Sweep hat). Das glättet
   normalen WLAN‑Verkehr, während getaktete Störer (Mikrowelle) sichtbar bleiben.
+- Spitze, Schnappschuss und Tastverhältnis werden je Sweep geführt. Eine neue Spur
+  übernimmt die Sweeps des Glättungsfensters ab der ersten Überschreitung – sonst fehlten
+  bei langsamen Quellen (ESP32 auf 5 GHz) genau die Sweeps mit dem Signal.
 - Auffällig: Mittelwert > Grundlinie + `threshold_db`. In laufenden Bereichen gilt
   `threshold_db − hysteresis_db` (**Hysterese**).
 - Auffällige Bins mit Lücken ≤ `merge_gap_bins` ergeben einen Bereich. Bereiche, die den

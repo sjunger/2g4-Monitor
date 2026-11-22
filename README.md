@@ -6,7 +6,7 @@ Empfänger. Die Bänder sind umschaltbar. Als günstige Alternative lässt sich 
 **ESP32‑C5** mit der ESP‑SDR‑Firmware als Empfänger nutzen (siehe
 [ESP32‑C5 als Empfänger](#esp32c5-als-empfänger)).
 
-> **Version 1.5.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.5.1** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
