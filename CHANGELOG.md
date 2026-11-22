@@ -6,6 +6,13 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Dokumentation
+- Vergleich ESP32‑C5 mit HackRF auf 5 GHz: Frequenzachse des ESP32 auch auf 5 GHz richtig
+  (WLAN‑Kanal 100 bei beiden an derselben Stelle). Schmale Spitzenpaare beim ESP32 traten nur
+  auf, solange `hackrf_sweep` daneben lief – Abstrahlung des HackRF‑Oszillators, kein
+  Fehler des ESP32 (vollständige Vermessung aller Abstimmfrequenzen 5130–5945 MHz ohne
+  Nebenlinien). Hinweis in der Fehlerbehebung des README.
+
 ## [1.7.0] – 2026-11-22
 
 ### Hinzugefügt

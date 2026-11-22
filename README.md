@@ -608,6 +608,7 @@ Gemessen auf einem Mac (Apple Silicon) mit HackRF One:
 | „Port … ist belegt“ (ESP32) | Der ESP‑WebSDR‑Viewer im Browser oder ein serieller Monitor hält den Port. Dort trennen bzw. Tab schließen. |
 | „Keine Antwort vom ESP32“ | ESP‑SDR‑Firmware nicht aufgespielt, falscher Port oder Board im Bootloader (einmal RESET drücken). |
 | „Firmware zu alt“ (ESP32) | Aktuelle ESP‑SDR‑Firmware mit dem Installer aufspielen. |
+| Schmale Spitzenpaare beim ESP32, nur während ein HackRF in der Nähe läuft | Ein HackRF strahlt beim Empfang (`hackrf_sweep`) seinen Oszillator schwach über die Antenne ab; der ESP32 daneben empfängt das (gemessen auf 5 GHz: bis +16 dB, ohne HackRF keine). Beide Geräte nicht gleichzeitig nebeneinander betreiben oder Abstand halten. |
 
 Protokolle liegen in `logs/stoersucher.log` (rotierend).
 
