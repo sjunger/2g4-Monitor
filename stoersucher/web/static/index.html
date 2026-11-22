@@ -397,6 +397,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
         <button class="btn primary" id="evf-apply">Filtern</button>
         <button class="btn" id="evf-reset">Zurücksetzen</button>
         <a class="btn" id="evf-csv" href="/api/events.csv" download>CSV-Export</a>
+        <button class="btn" id="evf-delete" title="Angezeigte (gefilterte) abgeschlossene Ereignisse endgültig löschen">Löschen …</button>
       </div>
     </div>
     <div class="infoline" id="ev-count"></div>
@@ -903,6 +904,9 @@ function onJson(m) {
       renderOccupancy(); dirtySpec = true;
       break;
     }
+    case 'events_deleted':
+      if (ui.tab === 'events') loadEventList(true);
+      break;
     case 'event': {
       const ev = m.event;
       if (m.action === 'merged' || m.action === 'ended') events.delete(ev.id); else events.set(ev.id, ev);
@@ -1855,6 +1859,22 @@ function scheduleListReload() {
   if (ui.tab !== 'events' || listReloadTimer) return;
   listReloadTimer = setTimeout(() => { listReloadTimer = 0; loadEventList(true); }, 2000);
 }
+// Ereignisse löschen: genau die mit dem aktuellen Filter angezeigten (laufende bleiben)
+$('#evf-delete').onclick = async () => {
+  const q = evFilterParams();
+  const filtered = [...q.keys()].length > 0;
+  const r0 = await fetch('/api/events?' + q.toString() + '&limit=1');
+  const total = r0.ok ? (await r0.json()).total : evTotal;
+  if (!total) { toast('Keine Ereignisse zum Löschen.'); return; }
+  const what = filtered ? `${total} Ereignis${total === 1 ? '' : 'se'} (aktueller Filter)` : `alle ${total} Ereignis${total === 1 ? '' : 'se'}`;
+  if (!confirm(`${what} endgültig löschen?\n\nDas lässt sich nicht rückgängig machen. Noch laufende Ereignisse bleiben erhalten; Verlauf, Dauerbelegungen und Grundlinien sind nicht betroffen.`)) return;
+  if (!filtered) q.set('alle', '1');
+  const r = await fetch('/api/events?' + q.toString(), { method: 'DELETE' });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(body.error || 'Löschen fehlgeschlagen', 'err'); return; }
+  toast(`${body.deleted} Ereignis${body.deleted === 1 ? '' : 'se'} gelöscht.`);
+  loadEventList(true);
+};
 $('#evf-period').onchange = () => { $('#evf-custom').style.display = $('#evf-period').value === 'custom' ? '' : 'none'; };
 $('#evf-apply').onclick = () => { readEvFilter(); loadEventList(true); };
 $('#evf-reset').onclick = () => { ui.evf = JSON.parse(JSON.stringify(DEFAULT_UI.evf)); applyEvFilterUi(); saveUi(); loadEventList(true); };

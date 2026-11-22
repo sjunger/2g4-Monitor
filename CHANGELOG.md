@@ -6,6 +6,17 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.7.0] – 2026-11-22
+
+### Hinzugefügt
+- **Ereignisse löschen:** Knopf „Löschen …“ im Reiter *Ereignisse*. Er löscht nach einer
+  Rückfrage (mit Anzahl) endgültig die angezeigten Ereignisse – ohne Filter alle, mit
+  Filter nur die passenden. Noch laufende Ereignisse bleiben; Verlauf, Dauerbelegungen und
+  Grundlinien sind nicht betroffen.
+- API `DELETE /api/events` mit denselben Filtern wie `GET /api/events`; ohne Filter nur mit
+  `alle=1`. Andere geöffnete Oberflächen laden die Liste neu (`events_deleted`).
+- Test für Löschen mit Filter, alle, laufendes Ereignis und fremde Herkunft.
+
 ## [1.6.3] – 2026-11-22
 
 ### Behoben
@@ -479,6 +490,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.7.0]: ./
 [1.6.3]: ./
 [1.6.2]: ./
 [1.6.1]: ./

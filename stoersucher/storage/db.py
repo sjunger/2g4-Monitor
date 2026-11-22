@@ -267,6 +267,14 @@ class Database:
             rows = self.conn.execute(sql, [*args, int(limit), int(offset)]).fetchall()
         return total, [self._row_to_event(r, snapshot=False) for r in rows]
 
+    def delete_events(self, filters: dict | None = None) -> int:
+        """Abgeschlossene Ereignisse löschen, die zu den Filtern passen (ohne Filter: alle).
+        Laufende Ereignisse (``end_ts`` leer) bleiben. Gibt die Anzahl zurück."""
+        where, args = self._filter_sql(filters or {})
+        cond = (where + " AND " if where else " WHERE ") + "end_ts IS NOT NULL"
+        with self._lock:
+            return int(self.conn.execute(f"DELETE FROM events{cond}", args).rowcount)
+
     def event_starts(self, filters: dict | None = None) -> list[float]:
         where, args = self._filter_sql(filters or {})
         with self._lock:

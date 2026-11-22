@@ -170,6 +170,30 @@ async def test_events_aus_datenbank_mit_filter(client):
     assert r.status == 400
 
 
+async def test_events_loeschen(client):
+    import time as _t
+    from stoersucher.detectors import Event
+    evs = _store_events(client)
+    running = Event("schwelle", _t.time() - 10, 2480e6, 2482e6)       # läuft noch (kein Ende)
+    client.engine.storage.on_event("started", running)
+    # ohne Filter nur mit alle=1
+    r = await client.delete("/api/events")
+    assert r.status == 400
+    # mit Filter: nur passende, abgeschlossene
+    r = await client.delete("/api/events?f_min=2455&min_duration=50")
+    assert r.status == 200 and (await r.json())["deleted"] == 2
+    ids = [e["id"] for e in (await (await client.get("/api/events")).json())["events"]]
+    assert ids == [running.id, evs[0].id]
+    # alle: das laufende bleibt
+    r = await client.delete("/api/events?alle=1")
+    assert (await r.json())["deleted"] == 1
+    ids = [e["id"] for e in (await (await client.get("/api/events")).json())["events"]]
+    assert ids == [running.id]
+    # fremde Herkunft wird abgewiesen (wie alle ändernden Anfragen)
+    r = await client.delete("/api/events?alle=1", headers={"Origin": "http://evil.example"})
+    assert r.status == 403
+
+
 async def test_events_csv(client):
     _store_events(client)
     r = await client.get("/api/events.csv?min_duration=50")

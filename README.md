@@ -6,7 +6,7 @@ Empfänger. Die Bänder sind umschaltbar. Als günstige Alternative lässt sich 
 **ESP32‑C5** mit der ESP‑SDR‑Firmware als Empfänger nutzen (siehe
 [ESP32‑C5 als Empfänger](#esp32c5-als-empfänger)).
 
-> **Version 1.6.3** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
+> **Version 1.7.0** – Stufe 1 (Live‑Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
 > Verlauf) sind abgeschlossen und auf macOS mit HackRF One getestet. Der Betrieb als
 > Dienst auf dem Raspberry Pi ist vorbereitet, die Abnahme auf echter Hardware steht
 > noch aus ([Checkliste](docs/abnahme-raspberry-pi.md)).
@@ -50,7 +50,7 @@ kalibrierten dBm.
   Lückentoleranz, Frequenzbereich, Spitzenpegel, Tastverhältnis und Spektrum‑Schnappschuss
 - Ausschlussbereiche für bekannte Signale (eigenes WLAN)
 - SQLite‑Datenbank mit Aufbewahrungsdauer, verdichtete Spektrumhistorie je Minute
-- Ereignisliste mit Filter und CSV‑Export, Verlauf als Heatmap (Stunde/Tag/Woche),
+- Ereignisliste mit Filter, CSV‑Export und Löschen, Verlauf als Heatmap (Stunde/Tag/Woche),
   Tageszeit‑Histogramm (auch nach Wochentag)
 
 **Betrieb**
@@ -304,7 +304,10 @@ Ereignisse sind rot hinterlegt, Ausschlussbereiche grau schraffiert.
 **Ereignisse:** Alle gespeicherten Ereignisse, filterbar nach Band, Zeitraum, Frequenz,
 Mindestdauer und Mindestpegel und sortierbar per Klick auf die Spaltenköpfe (je 200,
 „Weitere laden“). **CSV‑Export** übernimmt die aktuellen Filter (Semikolon, Dezimalkomma,
-UTF‑8; direkt in Excel/LibreOffice zu öffnen). Laufende Ereignisse sind mit ● markiert,
+UTF‑8; direkt in Excel/LibreOffice zu öffnen). **Löschen …** entfernt nach einer Rückfrage
+endgültig die angezeigten Ereignisse – ohne Filter alle, mit Filter nur die passenden
+(z. B. nur 5 GHz oder nur einen Zeitraum). Noch laufende Ereignisse bleiben; Verlauf,
+Dauerbelegungen und Grundlinien sind nicht betroffen. Laufende Ereignisse sind mit ● markiert,
 die Zahl laufender Ereignisse steht am Reiter. Ein Klick zeigt die Details mit Spektrum‑Schnappschuss zum
 Spitzenzeitpunkt. „Im Live‑Spektrum zeigen“ zoomt auf den Bereich und setzt einen
 Marker. Das Tastverhältnis (Anteil der Sweeps mit Überschreitung) hilft bei der

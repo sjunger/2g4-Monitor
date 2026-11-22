@@ -199,6 +199,11 @@ class StorageService:
         await self.sync()
         return await asyncio.to_thread(self.db.query_events, filters, sort, desc, limit, offset)
 
+    async def delete_events(self, filters: dict) -> int:
+        assert self.db is not None
+        await self.sync()   # ausstehende Schreibvorgänge zuerst (z. B. gerade beendete Ereignisse)
+        return await asyncio.to_thread(self.db.delete_events, filters)
+
     async def get_event(self, event_id: int) -> Event | None:
         assert self.db is not None
         await self.sync()

@@ -40,9 +40,10 @@ curl -H "Authorization: Bearer $TOKEN" http://raspberrypi.local:8240/api/status
 | `POST /api/monitor/relearn` | Grundlinie verwerfen, neue Lernphase |
 | `GET /api/events` | Ereignisse aus der Datenbank → `{"total", "offset", "events": […]}` |
 | `GET /api/events.csv` | dieselben Filter als CSV (Semikolon, Dezimalkomma, UTF‑8 mit BOM) |
+| `DELETE /api/events` | abgeschlossene Ereignisse endgültig löschen, dieselben Filter; ohne Filter nur mit `alle=1`. Laufende bleiben. Antwort `{"ok", "deleted"}`; an alle Clients geht `{"type": "events_deleted", "deleted"}` |
 | `GET /api/events/{id}` | ein Ereignis inkl. `snapshot` (`axis`, `levels`, `baseline`) |
 
-Filter für `/api/events`, `/api/events.csv` und `/api/stats/hourly` (alle optional):
+Filter für `/api/events` (auch `DELETE`), `/api/events.csv` und `/api/stats/hourly` (alle optional):
 `from`, `to` (Unix‑Zeit), `f_min`, `f_max` (MHz, Überlappung), `min_duration` (s),
 `min_peak` (dB), `non_eu=1` (nur Ereignisse überwiegend außerhalb der EU‑Zuteilung).
 Zusätzlich für `/api/events`: `sort` (`start`, `duration_s`,

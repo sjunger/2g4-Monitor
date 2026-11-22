@@ -201,6 +201,22 @@ async def api_events(request: web.Request) -> web.Response:
     return web.json_response({"total": total, "offset": offset, "events": data})
 
 
+async def api_events_delete(request: web.Request) -> web.Response:
+    """Abgeschlossene Ereignisse löschen – dieselben Filter wie ``GET /api/events``.
+
+    Ohne Filter muss ``alle=1`` gesetzt sein (Schutz vor versehentlichem Löschen aller).
+    Laufende Ereignisse, Verlauf, Dauerbelegungen und Grundlinien bleiben unberührt.
+    """
+    engine = request.app[ENGINE_KEY]
+    filters = _filters(request)
+    if not filters and request.query.get("alle", "") not in ("1", "true", "ja"):
+        return web.json_response({"error": "Ohne Filter nur mit alle=1"}, status=400)
+    deleted = await engine.storage.delete_events(filters)
+    log.info("Ereignisse gelöscht", extra={"anzahl": deleted, "filter": filters})
+    engine.broadcast_json({"type": "events_deleted", "deleted": deleted})
+    return web.json_response({"ok": True, "deleted": deleted})
+
+
 async def api_events_csv(request: web.Request) -> web.Response:
     engine = request.app[ENGINE_KEY]
     text = await engine.storage.events_csv(_filters(request), request.query.get("sort", "start"),
@@ -349,6 +365,7 @@ def create_app(engine: Engine) -> web.Application:
     app.router.add_get("/api/occupancy", api_occupancy)
     app.router.add_post("/api/simulator", api_simulator)
     app.router.add_get("/api/events", api_events)
+    app.router.add_delete("/api/events", api_events_delete)
     app.router.add_get("/api/events.csv", api_events_csv)
     app.router.add_get("/api/events/{id}", api_event)
     app.router.add_post("/api/monitor/relearn", api_relearn)
