@@ -559,7 +559,7 @@ dialog h3 { margin: 0 0 8px; color: var(--warn); }
           <div id="ex-list"></div>
           <div class="actions" style="margin-top:6px">
             <button type="button" class="btn" id="ex-add">+ Bereich</button>
-            <button type="button" class="btn" id="ex-wifi" title="WLAN-Kanal als Ausschlussbereich hinzufügen">+ WLAN-Kanal …</button>
+            <select class="btn" id="ex-wifi" title="WLAN-Kanal als Ausschlussbereich hinzufügen" aria-label="WLAN-Kanal als Ausschlussbereich hinzufügen"><option value="">+ WLAN-Kanal …</option></select>
           </div>
         </fieldset>
         <fieldset>
@@ -1029,6 +1029,7 @@ async function loadPlans() {
   try {
     plans = await (await fetch('/api/channelplans')).json();
     plans.forEach(layoutPlan);
+    fillWifiChoices();
     const box = $('#grid-toggles');
     for (const p of plans) {
       const lab = document.createElement('label');
@@ -1629,9 +1630,31 @@ function readExclusions() {
   return out;
 }
 $('#ex-add').onclick = () => addExclusionRow();
-$('#ex-wifi').onclick = () => {
-  const n = parseInt(prompt('WLAN-Kanal (1–13), z. B. der Kanal des eigenen Routers:') || '', 10);
-  if (n >= 1 && n <= 13) { const c = 2412 + 5 * (n - 1); addExclusionRow({ f_low_mhz: c - 10, f_high_mhz: c + 10, label: `Eigenes WLAN (Kanal ${n})` }); }
+// WLAN-Kanal als Ausschluss: Auswahl aus den Kanalrastern 2,4 und 5 GHz (statt Eingabedialog –
+// der nahm nur 1–13 an und wird von manchen Browsern blockiert)
+function fillWifiChoices() {
+  const sel = $('#ex-wifi');
+  for (const id of ['wifi', 'wifi5']) {
+    const p = plans.find(x => x.id === id);
+    if (!p) continue;
+    const grp = document.createElement('optgroup');
+    grp.label = p.name;
+    for (const ch of p.channels) {
+      const o = document.createElement('option');
+      o.value = `${ch.f_low_mhz}|${ch.f_high_mhz}|${ch.label}`;
+      o.textContent = `${ch.label} (${nf(ch.f_low_mhz, 0)}–${nf(ch.f_high_mhz, 0)} MHz)`;
+      grp.appendChild(o);
+    }
+    sel.appendChild(grp);
+  }
+}
+$('#ex-wifi').onchange = e => {
+  if (!e.target.value) return;
+  const [lo, hi, label] = e.target.value.split('|');
+  addExclusionRow({ f_low_mhz: Number(lo), f_high_mhz: Number(hi), label: `Eigenes ${label}` });
+  e.target.value = '';
+  const msg = $('#settings-msg');
+  msg.className = 'msg'; msg.textContent = 'Ausschlussbereich hinzugefügt – zum Übernehmen „Speichern“ klicken.';
 };
 function collectChanges() {
   const changes = {};

@@ -6,6 +6,15 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+## [1.5.2] – 2026-11-22
+
+### Behoben
+- **Ausschluss per WLAN-Kanal fügte nichts hinzu:** Der Eingabedialog nahm nur die Kanäle
+  1–13 an und verwarf andere Eingaben (z. B. 5-GHz-Kanal 100) ohne Rückmeldung; manche
+  Browser blockieren solche Dialoge zudem. Jetzt eine Auswahlliste mit allen Kanälen aus den
+  Rastern WLAN 2,4 GHz und WLAN 5 GHz; nach dem Hinzufügen erscheint der Hinweis, mit
+  „Speichern“ zu übernehmen.
+
 ## [1.5.1] – 2026-11-22
 
 ### Behoben
@@ -409,6 +418,7 @@ Abschluss von Stufe 1 (Live-Ansicht) und Stufe 2 (Dauerüberwachung, Ereignisse,
   (20 MHz / FFT-Größe 84). Das Raster wird deshalb aus der tatsächlichen Ausgabe abgeleitet.
 
 [Unveröffentlicht]: ./
+[1.5.2]: ./
 [1.5.1]: ./
 [1.5.0]: ./
 [1.4.3]: ./
