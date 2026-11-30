@@ -6,6 +6,10 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Geändert
+- Lizenz: GPL-3.0-or-later (Datei `LICENSE`), bisher „Proprietär“. Veröffentlichung auf
+  GitHub.
+
 ### Dokumentation
 - Vergleich ESP32‑C5 mit HackRF auf 5 GHz: Frequenzachse des ESP32 auch auf 5 GHz richtig
   (WLAN‑Kanal 100 bei beiden an derselben Stelle). Schmale Spitzenpaare beim ESP32 traten nur

@@ -9,7 +9,7 @@ description = "Störsucher für die Bänder 2,4 und 5 GHz mit HackRF One oder ES
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Stefan Junger", email = "stefan@junger.net" }]
-license = { text = "Proprietär" }
+license = { text = "GPL-3.0-or-later" }
 dependencies = [
     "aiohttp>=3.9",
     "numpy>=1.24",
