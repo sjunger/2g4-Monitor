@@ -630,7 +630,3 @@ Protokolle liegen in `logs/stoersucher.log` (rotierend).
 GNU General Public License, Version 3 oder später (`GPL-3.0-or-later`), siehe [LICENSE](LICENSE).
 Die Quelle `esp32` setzt das dokumentierte serielle Protokoll der
 [ESP‑SDR‑Firmware](https://github.com/ESPARGOS/esp-sdr) (ESPARGOS, GPL‑3.0) eigenständig um.
-
----
-
-Copyright Stefan Junger – [Weitere Informationen & Impressum](https://j-lab.io)
