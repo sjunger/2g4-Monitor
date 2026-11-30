@@ -209,8 +209,11 @@ Statt des HackRF kann ein **ESP32‑C5**‑Board als Empfänger dienen, wahlweis
 nicht beide gleichzeitig.
 
 **Firmware:** Einmalig die ESP‑SDR‑Firmware von ESPARGOS aufspielen, mit dem
-Browser‑Installer von ESP‑WebSDR (`espargos.net/espsdr/app/flash.html`, Chrome oder Edge).
-Der Störsucher selbst flasht nichts.
+[Browser‑Installer von ESP‑WebSDR](https://espargos.net/espsdr/app/flash.html) (Chrome oder
+Edge). Der Störsucher selbst flasht nichts und enthält keine Firmware.
+
+- Firmware‑Quelltext: [ESPARGOS/esp-sdr](https://github.com/ESPARGOS/esp-sdr) (GPL‑3.0)
+- Browser‑Viewer und Installer: [ESPARGOS/esp-web-sdr](https://github.com/ESPARGOS/esp-web-sdr)
 
 **Anschluss:** USB‑Datenkabel. Der Port wird automatisch gesucht (Espressif‑USB sowie
 CH34x‑, CP210x‑ und FTDI‑Wandler); bei mehreren Geräten `esp32.port` setzen, z. B.
@@ -625,8 +628,8 @@ Protokolle liegen in `logs/stoersucher.log` (rotierend).
 ## Lizenz
 
 GNU General Public License, Version 3 oder später (`GPL-3.0-or-later`), siehe [LICENSE](LICENSE).
-Die Quelle `esp32` setzt das dokumentierte serielle Protokoll der ESP‑SDR‑Firmware
-(ESPARGOS, GPL‑3.0) eigenständig um.
+Die Quelle `esp32` setzt das dokumentierte serielle Protokoll der
+[ESP‑SDR‑Firmware](https://github.com/ESPARGOS/esp-sdr) (ESPARGOS, GPL‑3.0) eigenständig um.
 
 ---
 
