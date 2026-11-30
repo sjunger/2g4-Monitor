@@ -15,6 +15,8 @@ Empfänger. Die Bänder sind umschaltbar. Als günstige Alternative lässt sich 
 (Bias‑Tee) ist immer ausgeschaltet. Pegel sind **relative Werte in dB**, keine
 kalibrierten dBm.
 
+![Störsucher: Live-Ansicht im 13-cm-Band mit HackRF One – Spektrum, Bandplan-Raster und Wasserfall](docs/bildschirm.png)
+
 ## Funktionsumfang
 
 **Live‑Ansicht (Stufe 1)**
