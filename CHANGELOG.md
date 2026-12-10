@@ -6,6 +6,10 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unveröffentlicht]
 
+### Hinzugefügt
+- Handbuch als PDF (`docs/Handbuch.pdf`, 13 Seiten) mit Erzeugungsskript `tools/handbuch.py`
+  und optionaler Abhängigkeit `reportlab` (`pip install -e ".[handbuch]"`); im README verlinkt.
+
 ### Geändert
 - Lizenz: GPL-3.0-or-later (Datei `LICENSE`), bisher „Proprietär“. Veröffentlichung auf
   GitHub.

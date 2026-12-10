@@ -24,6 +24,11 @@ dev = [
     "pytest-timeout>=2.2",
 ]
 
+# nur zum Erzeugen des Handbuchs (tools/handbuch.py)
+handbuch = [
+    "reportlab>=4.0",
+]
+
 [project.scripts]
 stoersucher = "stoersucher.__main__:main"
 

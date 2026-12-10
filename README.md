@@ -17,6 +17,9 @@ kalibrierten dBm.
 
 ![Störsucher: Live-Ansicht im 13-cm-Band mit HackRF One – Spektrum, Bandplan-Raster und Wasserfall](docs/bildschirm.png)
 
+**Handbuch:** [docs/Handbuch.pdf](docs/Handbuch.pdf) – Installation, Bedienung, ESP32‑C5,
+Fehlerbehebung (13 Seiten).
+
 ## Funktionsumfang
 
 **Live‑Ansicht (Stufe 1)**
@@ -619,6 +622,8 @@ Protokolle liegen in `logs/stoersucher.log` (rotierend).
 
 ## Weitere Dokumentation
 
+- [Handbuch (PDF)](docs/Handbuch.pdf) – neu erzeugen mit `.venv/bin/python tools/handbuch.py`
+  (vorher `.venv/bin/pip install -e ".[handbuch]"`)
 - [Konfiguration – alle Schlüssel](docs/konfiguration.md)
 - [Schnittstellen: REST‑API und WebSocket](docs/api.md)
 - [Architektur und Erweiterungspunkte](docs/architektur.md)
